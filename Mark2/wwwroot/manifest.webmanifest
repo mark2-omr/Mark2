@@ -12,7 +12,7 @@
   "shortcuts": [
     {
       "name": "Mark2 Desktop",
-      "url": "/",
+      "url": "./",
       "description": "Mark2 is an application for mark recognition."
     }
   ],
