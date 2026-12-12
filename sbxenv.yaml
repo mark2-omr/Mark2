@@ -1,6 +1,13 @@
 schemaVersion: "1"
 
-# Choose the coding agent with: sbx env run --env-arg agent=claude .
+# Choose the coding agent with --env-arg agent=<kit>. The default is Antigravity.
+#
+# Claude Code (the docker.io/sbx/claude kit, sandbox mark2-claude):
+#   sbx env run --env-arg agent=claude .                      # create (first time) and attach
+#   sbx env exec --env-arg agent=claude -it . -- bash         # open a shell in it
+#   sbx env rm --env-arg agent=claude .                       # remove it
+# The sandbox name depends on the agent, so pass the same --env-arg to every
+# `sbx env` command; without it they address mark2-antigravity instead.
 args:
   agent:
     default: antigravity

@@ -5,7 +5,7 @@
 # no build and the host does not need a running Docker engine.
 schemaVersion: "3"
 displayName: .NET SDK
-description: The .NET SDK (11.0.100 by default), installed with dotnet-install.sh
+description: The .NET SDK (11.0.101 by default), installed with dotnet-install.sh
 sourceUrl: https://github.com/mark2-omr/Mark2
 licenses: [MIT]
 
@@ -13,14 +13,14 @@ kind: mixin
 
 # The default SDK version. `version` cannot reference args without a build,
 # so keep it in step with args.version.default.
-version: "11.0.100"
+version: "11.0.101"
 
 # Override with: --kit-arg dotnet.version=x.y.z
 # The install hook installs it and checks that `dotnet --version` reports it.
 # The hook runs on create, so the override applies to a new sandbox.
 args:
   version:
-    default: "11.0.100"
+    default: "11.0.101"
     description: SDK version passed to dotnet-install.sh
     pattern: '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'
 
