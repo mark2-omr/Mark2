@@ -475,8 +475,9 @@
 
     private async Task DownloadLogImage()
     {
+        // survey.ImageFiles is in the order of the log images (imageFiles is in the order selected)
         await FileSaveAs(
-        $"Mark2-Log-{Path.GetFileNameWithoutExtension(imageFiles[logIndex].Name)}.png",
+        $"Mark2-Log-{Path.GetFileNameWithoutExtension(survey.ImageFiles[logIndex].Name)}.png",
         "image/png",
         survey.SelectedLogImage
         );
