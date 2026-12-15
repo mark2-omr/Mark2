@@ -37,18 +37,3 @@ ImageSharp 4 requires a Six Labors license key at build time. Set it in the `Six
 ## Deployment
 
 Pushing to `main` runs `.github/workflows/github-pages.yml`, which publishes the app and deploys it to GitHub Pages. The license key is read from the `SIXLABORS_LICENSE_KEY` repository secret.
-
-## Sandbox (sbx)
-
-`sbxenv.yaml` defines a Docker sandbox with the .NET SDK installed (see the kit in `sbx/dotnet/dotnet.yaml`; it installs the SDK inside the sandbox, so Docker does not need to be running). It defaults to Google Antigravity (`agy`, via `docker.io/sbx/antigravity:latest`) and names the sandbox `mark2-<agent>`.
-
-```sh
-% sbx env run .                           # run Antigravity (agy) in mark2-antigravity
-% sbx env run --env-arg agent=claude .    # or another agent kit under docker.io/sbx/ (e.g. claude, codex, shell)
-```
-
-Inside the sandbox, bind the dev server to all interfaces so it is reachable from the host on port 5130:
-
-```sh
-% dotnet run --project Mark2 --urls http://0.0.0.0:5130
-```
