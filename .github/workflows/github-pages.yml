@@ -25,6 +25,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Setup Pages
+        id: pages
         uses: actions/configure-pages@v6
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -35,7 +36,9 @@ jobs:
       - name: Publish
         env:
           SixLaborsLicenseKey: ${{ secrets.SIXLABORS_LICENSE_KEY }}
-        run: dotnet publish Mark2/Mark2.csproj -p:GHPages=true -p:GHPagesBase=/ -c:Release -o:publish
+          # The base path of the Pages site: "" for a custom domain or <owner>.github.io, "/<repo>" otherwise
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+        run: dotnet publish Mark2/Mark2.csproj -p:GHPages=true -p:GHPagesBase="$BASE_PATH/" -c:Release -o:publish
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v5
         with:
