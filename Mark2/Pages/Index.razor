@@ -463,8 +463,8 @@
     private async Task DownloadFile()
     {
         var dateTime = DateTime.Now;
-        string areaThreshold = ((int)(survey.AreaThreshold * 100)).ToString("D3");
-        string colorThreshold = ((int)(survey.ColorThreshold * 100)).ToString("D3");
+        string areaThreshold = ((int)Math.Round(survey.AreaThreshold * 100)).ToString("D3");
+        string colorThreshold = ((int)Math.Round(survey.ColorThreshold * 100)).ToString("D3");
 
         await FileSaveAs(
         $"Mark2-Result-A{areaThreshold}-C{colorThreshold}-{dateTime.ToString("yyyyMMdd_HHmmss")}.xlsx",
