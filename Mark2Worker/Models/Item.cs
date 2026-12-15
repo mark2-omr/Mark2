@@ -1,14 +1,10 @@
 ﻿namespace Mark2Worker;
 
-using System.Runtime.InteropServices.JavaScript;
-using System.Runtime.Versioning;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
 
-[SupportedOSPlatform("browser")]
-public partial class Item : IDisposable
+public class Item : IDisposable
 {
     public Image<Rgba32> Image { get; set; }
     // Only created when the log image is requested, so that the full-size copy is not kept otherwise
@@ -25,11 +21,6 @@ public partial class Item : IDisposable
         ColorType = PngColorType.Rgb,
         BitDepth = PngBitDepth.Bit8
     };
-
-    // Runs in the Web Worker, where the JS functions of the main thread are not available.
-    // runOnnxRuntime must be defined in the global scope of the worker to recognize digits.
-    [JSImport("globalThis.runOnnxRuntime")]
-    private static partial Task<int> RunOnnxRuntime(double[] data);
 
     public Item(Page page, double colorThreshold, double areaThreshold, Image<Rgba32> image, bool withLogImage = false)
     {
@@ -251,7 +242,7 @@ public partial class Item : IDisposable
         }
     }
 
-    public async Task Recognize()
+    public void Recognize()
     {
         Squares = DetectSquares();
         Answers = [];
@@ -296,83 +287,18 @@ public partial class Item : IDisposable
                 var topLeft = BiLenearInterpoltation(area.X, area.Y);
                 var bottomRight = BiLenearInterpoltation(area.X + area.Width, area.Y + area.Height);
 
-                using var cloneImage = Image.Clone(img => img
-                            .Crop(new Rectangle(topLeft[0], topLeft[1],
-                                bottomRight[0] - topLeft[0], bottomRight[1] - topLeft[1]))
-                            .Resize(28, 28));
+                // Blank boxes have no answer and uncertain digits have two, like marks in mark questions
+                _answers = DigitReader.Read(Brightness(topLeft, bottomRight),
+                    bottomRight[0] - topLeft[0], bottomRight[1] - topLeft[1], ColorThreshold);
 
-                var data = new float[1 * 1 * 28 * 28];
-
-                int i = 0;
-                for (i = 0; i < data.Length; i++)
+                var color = _answers.Count switch
                 {
-                    data[i] = 0.0f;
-                }
-                i = 0;
-
-                float average_x = 0.0f;
-                float average_y = 0.0f;
-                float average_count = 0.0f;
-
-                for (int y = 2; y < 26; y++)
-                {
-                    for (int x = 2; x < 26; x++)
-                    {
-                        if (cloneImage[x, y].R < (int)((1 - ColorThreshold) * 255))
-                        {
-                            average_x += (float)x;
-                            average_y += (float)y;
-                            average_count += 1.0f;
-                        }
-                    }
-                }
-
-                average_x /= average_count;
-                average_y /= average_count;
-
-                int dx = 14 - (int)average_x;
-                int dy = 14 - (int)average_y;
-
-                float color_scale = 1.0f;
-
-                for (int y = 0; y < 28; y++)
-                {
-                    for (int x = 0; x < 28; x++)
-                    {
-                        int px = x + dx;
-                        int py = y + dy;
-
-                        if (px > 0 && py > 0 && px < 28 && py < 28)
-                        {
-                            i = 28 * py + px;
-                            data[i] = (float)(255 - cloneImage[x, y].R) / 255.0f;
-                        }
-                    }
-                }
-
-                color_scale = 1.0f / data.Max();
-
-                for (i = 0; i < data.Length; i++)
-                {
-                    data[i] = data[i] * color_scale;
-                    if (data[i] > 1.0f)
-                    {
-                        data[i] = 1.0f;
-                    }
-                }
-
-                try
-                {
-                    var ans = await RunOnnxRuntime(Array.ConvertAll(data, d => (double)d));
-                    _answers.Add(ans);
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine(ex.Message);
-                }
-
+                    0 => "#FF0000FF",
+                    1 => "#0000FFFF",
+                    _ => "#FFA500FF"
+                };
                 FillRect(topLeft[0], topLeft[1], bottomRight[0] - topLeft[0], bottomRight[1] - topLeft[1],
-                    Color.ParseHex("#0000FFFF").ToPixel<Rgba32>(), 0.4f);
+                    Color.ParseHex(color).ToPixel<Rgba32>(), 0.4f);
             }
             else if (question.Type == 3)
             {
@@ -380,6 +306,18 @@ public partial class Item : IDisposable
 
             Answers.Add(_answers);
         }
+    }
+
+    // The red channel of an area row by row, the same as what marks are recognized from
+    private byte[] Brightness(int[] topLeft, int[] bottomRight)
+    {
+        int width = bottomRight[0] - topLeft[0];
+        var pixels = new byte[width * (bottomRight[1] - topLeft[1])];
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            pixels[i] = Image[topLeft[0] + i % width, topLeft[1] + i / width].R;
+        }
+        return pixels;
     }
 
     public List<List<int>> ErrorAnswers()
