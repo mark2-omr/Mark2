@@ -12,6 +12,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Digits\mnist-12.bin" LogicalName="mnist-12.bin" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
     <PackageReference Include="SixLabors.ImageSharp" Version="4.1.4" />
   </ItemGroup>

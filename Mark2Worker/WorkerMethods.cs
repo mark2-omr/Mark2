@@ -16,7 +16,7 @@ public static partial class WorkerMethods
     // Recognizes the marks of one scanned image of the page given as JSON,
     // and returns the answers (and the log image if requested) as JSON of RecognitionResult.
     [JSExport]
-    public static async Task<string> Recognize(byte[] imageBytes, string pageJson,
+    public static string Recognize(byte[] imageBytes, string pageJson,
         double colorThreshold, double areaThreshold, bool withLogImage)
     {
         var page = JsonSerializer.Deserialize(pageJson, WorkerJsonContext.Default.Page)!;
@@ -39,7 +39,7 @@ public static partial class WorkerMethods
         {
             try
             {
-                await item.Recognize();
+                item.Recognize();
                 result.Answers = item.Answers;
                 if (withLogImage)
                 {
