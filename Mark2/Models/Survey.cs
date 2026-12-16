@@ -38,7 +38,7 @@ public class Survey
 
     public async Task FetchRepository(string surveyId)
     {
-        HttpClient client = new();
+        using HttpClient client = new();
         string url = "https://repository.mark2.org/" + surveyId + ".json";
 
         var repository = await client.GetFromJsonAsync<Repository>(url);
@@ -202,8 +202,12 @@ public class Survey
     // The image is recognized in the Web Worker so that the UI thread stays responsive
     public async Task Recognize(int index, WebWorkerPool workers, bool updateLogImage = false)
     {
-        MemoryStream stream = new();
-        await ImageFiles[index].OpenReadStream(1024 * 1024 * 24).CopyToAsync(stream);
+        using MemoryStream stream = new();
+        // The browser keeps a reference to the file until its stream is disposed
+        await using (var fileStream = ImageFiles[index].OpenReadStream(1024 * 1024 * 24))
+        {
+            await fileStream.CopyToAsync(stream);
+        }
         var pageJson = JsonSerializer.Serialize(Pages[index % Pages.Count], WorkerJsonContext.Default.Page);
 
         RecognitionResult result;
@@ -311,7 +315,7 @@ public class Survey
             itemIndex++;
         }
 
-        MemoryStream stream = new();
+        using MemoryStream stream = new();
         workbook.SaveAs(stream);
         if (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja")
         {
