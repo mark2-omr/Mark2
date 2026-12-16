@@ -6,6 +6,21 @@ using SixLabors.ImageSharp.PixelFormats;
 
 public class Item : IDisposable
 {
+    // The size of the page on the layout, and the size and the centers of the squares in its corners
+    private const double PageWidth = 595.0;
+    private const double PageHeight = 842.0;
+    private const double SquareWidth = PageWidth * 0.03;
+    private const double SquareHeight = PageHeight * 0.02;
+    private const double Left = PageWidth * 0.14 + SquareWidth / 2;
+    private const double Top = PageHeight * 0.03 + SquareHeight / 2;
+    private const double Right = PageWidth * 0.83 + SquareWidth / 2;
+    private const double Bottom = PageHeight * 0.95 + SquareHeight / 2;
+
+    // The limits are generous, so that only images whose marks would be read at wrong positions are treated
+    // as errors. A square as printed has a score of about 0.8 or more, and a scan has a distortion of about 1.
+    private const double MinSquareScore = 0.1;
+    private const double DistortionTolerance = 0.3;
+
     public Image<Rgba32> Image { get; set; }
     // Only created when the log image is requested, so that the full-size copy is not kept otherwise
     public Image<Rgba32>? LogImage { get; set; }
@@ -45,10 +60,45 @@ public class Item : IDisposable
         squares.Add(DetectSquare([Image.Width - margin[0] - size[0],
             Image.Height - margin[1] - size[1]], size));
         squares.Add(DetectSquare([margin[0], Image.Height - margin[1] - size[1]], size));
+
+        // A photo of the page is distorted as well, so more is allowed the more the areas look like squares
+        if (Distortion(squares) > 1 + DistortionTolerance * squares.Min(square => square.Score))
+        {
+            throw new InvalidOperationException("The squares are not at the corners of the page.");
+        }
+
         return squares;
     }
 
-    // Finds the largest area of connected dark pixels in the region, which is the square in the corner of the page
+    // How much the shape formed by the centers of the squares differs from the one on the layout: the ratio
+    // between the largest and the smallest scale of the distances between them. It is 1 for the same shape,
+    // whatever its size and tilt.
+    private static double Distortion(List<Square> squares)
+    {
+        (double X, double Y)[] layout = [(Left, Top), (Right, Top), (Right, Bottom), (Left, Bottom)];
+
+        List<double> scales = [];
+        for (var i = 0; i < squares.Count; i++)
+        {
+            for (var j = i + 1; j < squares.Count; j++)
+            {
+                scales.Add(double.Hypot(squares[i].CenterX - squares[j].CenterX, squares[i].CenterY - squares[j].CenterY)
+                    / double.Hypot(layout[i].X - layout[j].X, layout[i].Y - layout[j].Y));
+            }
+        }
+        return scales.Max() / scales.Min();
+    }
+
+    // How much an area of connected dark pixels looks like a square of the layout, from 0 to 1: it has the
+    // expected width and height, and is filled. Black edges of the scan and dust have scores close to 0.
+    private double SquareScore(int width, int height, int count)
+    {
+        var widthRatio = width / (Image.Width * SquareWidth / PageWidth);
+        var heightRatio = height / (Image.Height * SquareHeight / PageHeight);
+        return Math.Min(widthRatio, 1 / widthRatio) * Math.Min(heightRatio, 1 / heightRatio) * count / ((double)width * height);
+    }
+
+    // Finds the square in the corner of the page: the area of connected dark pixels in the region that looks most like it
     Square DetectSquare(int[] topLeft, int[] size)
     {
         var isDark = new bool[size[0], size[1]];
@@ -61,7 +111,7 @@ public class Item : IDisposable
         }
 
         Square? square = null;
-        var largestCount = 0;
+        var bestScore = MinSquareScore;
         var stack = new Stack<(int X, int Y)>();
         for (var i = 0; i < size[0]; i++)
         {
@@ -103,9 +153,10 @@ public class Item : IDisposable
                     }
                 }
 
-                if (count > largestCount)
+                var score = SquareScore(maxX - minX + 1, maxY - minY + 1, count);
+                if (score > bestScore)
                 {
-                    largestCount = count;
+                    bestScore = score;
                     square = new Square()
                     {
                         X = topLeft[0] + minX,
@@ -113,7 +164,8 @@ public class Item : IDisposable
                         Width = maxX - minX,
                         Height = maxY - minY,
                         CenterX = topLeft[0] + (int)(sumX / count),
-                        CenterY = topLeft[1] + (int)(sumY / count)
+                        CenterY = topLeft[1] + (int)(sumY / count),
+                        Score = score
                     };
                 }
             }
@@ -133,15 +185,8 @@ public class Item : IDisposable
     // The centers form a rectangle on the layout, so the position between them (u, v) is calculated for each axis.
     public int[] BilinearInterpolation(int xp, int yp)
     {
-        double w = 595.0;
-        double h = 842.0;
-        double left = w * (0.14 + 0.015);
-        double top = h * (0.03 + 0.01);
-        double right = w * (0.83 + 0.015);
-        double bottom = h * (0.95 + 0.01);
-
-        double u = (xp - left) / (right - left);
-        double v = (yp - top) / (bottom - top);
+        double u = (xp - Left) / (Right - Left);
+        double v = (yp - Top) / (Bottom - Top);
 
         var xq = Squares[0].CenterX + (Squares[1].CenterX - Squares[0].CenterX) * u + (Squares[3].CenterX - Squares[0].CenterX) * v
             + (Squares[0].CenterX - Squares[1].CenterX + Squares[2].CenterX - Squares[3].CenterX) * u * v;

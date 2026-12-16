@@ -8,4 +8,6 @@ public class Square
     public int Height { get; set; }
     public int CenterX { get; set; }
     public int CenterY { get; set; }
+    // How much it looks like a square of the layout, from 0 to 1
+    public double Score { get; set; }
 }
