@@ -243,7 +243,4 @@
   <data name="WorkersError" xml:space="preserve">
     <value>ワーカーを起動できませんでした。マーク認識を開始すると、もう一度起動します。</value>
   </data>
-  <data name="WorkersReady" xml:space="preserve">
-    <value>ワーカーの準備完了:</value>
-  </data>
 </root>
