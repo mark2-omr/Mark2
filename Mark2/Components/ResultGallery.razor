@@ -93,9 +93,6 @@
     private int PageCount => (filtered.Count + PageSize - 1) / PageSize;
 
     private RenderFragment Pager => @<div class="gallery-pager">
-        <MudText Typo="Typo.body2">
-            @Loc["GalleryRange", (page - 1) * PageSize + 1, Math.Min(page * PageSize, filtered.Count), filtered.Count]
-        </MudText>
         @if (PageCount > 1)
         {
             <MudPagination Count="PageCount" Selected="page" SelectedChanged="SelectPage" Color="Color.Primary"
