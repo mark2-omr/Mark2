@@ -441,13 +441,7 @@
         WebWorkerPool pool;
         try
         {
-            // Start the workers again when they failed to start
-            if (workers is not { IsStarting: true } and not { Size: > 0 })
-            {
-                await RestartWorkers();
-            }
-            pool = workers!;
-            await pool.FirstWorkerStarted;
+            pool = await GetWorkers();
         }
         catch (Exception ex)
         {
@@ -507,6 +501,19 @@
         {
             Snackbar.Add($"{survey.FailedImageCount} {Loc["FailedImagesMessageSuffix"]}", Severity.Error);
         }
+    }
+
+    // Waits for the first worker, and starts the workers again when none of them are running
+    private async Task<WebWorkerPool> GetWorkers()
+    {
+        if (workers is not { IsStarting: true } and not { Size: > 0 })
+        {
+            await RestartWorkers();
+        }
+
+        var pool = workers!;
+        await pool.FirstWorkerStarted;
+        return pool;
     }
 
     private async Task SelectParallelism(int value)
@@ -588,8 +595,7 @@
         isLoadingLogImage = true;
         try
         {
-            await workers!.FirstWorkerStarted;
-            await survey.LoadLogImage(logIndex, workers);
+            await survey.LoadLogImage(logIndex, await GetWorkers());
         }
         catch (Exception ex)
         {

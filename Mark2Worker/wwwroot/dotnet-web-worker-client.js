@@ -1,7 +1,9 @@
 function withTimeout(promise, timeoutMs, timeoutMessage) {
-    const timeout = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs));
-    return Promise.race([promise, timeout]);
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 class DotnetWebWorkerClient {
@@ -51,17 +53,14 @@ class DotnetWebWorkerClient {
     }
 
     invoke(method, args, timeoutMs) {
+        const id = ++this.#requestId;
         const invoke = new Promise((resolve, reject) => {
-            const id = ++this.#requestId;
             this.#pendingRequests[id] = { resolve, reject };
             this.#worker.postMessage({ method, args, requestId: id });
         });
 
         return withTimeout(invoke, timeoutMs, `Worker method '${method}' timed out`).catch(err => {
-            const id = this.#requestId;
-            if (this.#pendingRequests[id]) {
-                delete this.#pendingRequests[id];
-            }
+            delete this.#pendingRequests[id];
             throw err;
         });
     }

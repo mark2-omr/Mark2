@@ -5,9 +5,12 @@ namespace Mark2Worker;
 // Runs [JSExport] methods on several web workers in parallel.
 // Each call takes an idle worker, and waits for one when all of them are busy.
 // The workers start in the background, and calls can be made as soon as the first one has started.
+// A worker whose call fails is replaced by a new one.
 public sealed class WebWorkerPool : IAsyncDisposable
 {
-    // The number of workers that start at the same time after the first one
+    // The number of workers that start at the same time after the first one. When the browser does not keep
+    // dotnet.native.wasm (tens of MB with AOT) in its cache, each of them downloads it again, and more of
+    // them would share a slow connection until all of them time out.
     private const int StartupParallelism = 2;
 
     // Blazor WebAssembly runs .NET on a single thread, so the collections need no lock
@@ -16,16 +19,20 @@ public sealed class WebWorkerPool : IAsyncDisposable
     private readonly List<WebWorkerClient> workers = [];
     private readonly Queue<WebWorkerClient> idleWorkers = new();
     private readonly SemaphoreSlim available = new(0);
+    private readonly SemaphoreSlim startupSlots = new(StartupParallelism);
     private readonly CancellationTokenSource disposed = new();
     private readonly TaskCompletionSource firstWorkerStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private IJSObjectReference? abortController;
 
-    // The number of workers that have started. It may stay below RequestedSize when some of them fail to start.
+    // The startup of the pool, and the replacements of workers, that have not finished
+    private int startups = 1;
+
+    // The number of workers that are running. It may stay below RequestedSize when some of them fail to start.
     public int Size => workers.Count;
     public int RequestedSize { get; }
 
     // Whether workers are still being added
-    public bool IsStarting { get; private set; } = true;
+    public bool IsStarting => startups > 0;
 
     // Completes when calls can be made, and fails when no worker can start
     public Task FirstWorkerStarted => firstWorkerStarted.Task;
@@ -69,29 +76,52 @@ public sealed class WebWorkerPool : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            IsStarting = false;
+            FinishStartup();
             firstWorkerStarted.SetException(ex);
-            statusChanged?.Invoke();
             return;
         }
         firstWorkerStarted.SetResult();
 
-        // When the browser does not keep dotnet.native.wasm (tens of MB with AOT) in its cache, each of
-        // the others downloads it again. Only a few start at the same time, so that they do not share a
-        // slow connection until all of them time out.
-        int remaining = RequestedSize - 1;
-        async Task StartRemainingWorkers()
-        {
-            while (remaining > 0 && !disposed.IsCancellationRequested)
-            {
-                remaining--;
-                await TryAddWorkerAsync();
-            }
-        }
-        await Task.WhenAll(Enumerable.Range(0, StartupParallelism).Select(_ => StartRemainingWorkers()));
+        await Task.WhenAll(Enumerable.Range(1, RequestedSize - 1).Select(_ => TryAddWorkerAsync()));
 
-        IsStarting = false;
+        FinishStartup();
+    }
+
+    private void FinishStartup()
+    {
+        startups--;
+        if (startups == 0 && workers.Count == 0)
+        {
+            // No worker will become available, so let the calls that are waiting for one fail
+            available.Release();
+        }
         statusChanged?.Invoke();
+    }
+
+    // A worker that timed out may still be busy with the call, and one that crashed may fail again.
+    // The next calls must not go to it, so it is stopped and another one starts in its place.
+    private async Task ReplaceWorkerAsync(WebWorkerClient worker)
+    {
+        if (disposed.IsCancellationRequested)
+        {
+            return;
+        }
+
+        startups++;
+        workers.Remove(worker);
+        statusChanged?.Invoke();
+
+        try
+        {
+            await worker.DisposeAsync();
+        }
+        catch (JSException ex)
+        {
+            Console.WriteLine($"A worker that failed could not be stopped: {ex.Message}");
+        }
+        await TryAddWorkerAsync();
+
+        FinishStartup();
     }
 
     // Leaves out a worker that still fails after retrying, instead of failing the whole pool
@@ -99,7 +129,15 @@ public sealed class WebWorkerPool : IAsyncDisposable
     {
         try
         {
-            await AddWorkerAsync(await CreateWorkerAsync());
+            await startupSlots.WaitAsync(disposed.Token);
+            try
+            {
+                await AddWorkerAsync(await CreateWorkerAsync());
+            }
+            finally
+            {
+                startupSlots.Release();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -153,16 +191,27 @@ public sealed class WebWorkerPool : IAsyncDisposable
         // No worker becomes available after the pool is disposed
         using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, disposed.Token);
         await available.WaitAsync(waiting.Token);
-        var worker = idleWorkers.Dequeue();
+        if (!idleWorkers.TryDequeue(out var worker))
+        {
+            // All the workers have failed and none could be started again. Let the next call fail as well.
+            available.Release();
+            throw new InvalidOperationException("No worker is running.");
+        }
+
+        TResult result;
         try
         {
-            return await worker.InvokeAsync<TResult>(method, args, cancellationToken: cancellationToken);
+            result = await worker.InvokeAsync<TResult>(method, args, cancellationToken: cancellationToken);
         }
-        finally
+        catch
         {
-            idleWorkers.Enqueue(worker);
-            available.Release();
+            _ = ReplaceWorkerAsync(worker);
+            throw;
         }
+
+        idleWorkers.Enqueue(worker);
+        available.Release();
+        return result;
     }
 
     public async ValueTask DisposeAsync()
