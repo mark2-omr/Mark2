@@ -231,7 +231,6 @@
     private string progressMessage = "";
     private bool isCompleted = false;
     private int processed = 0;
-    private CancellationTokenSource cts = new();
     private System.Diagnostics.Stopwatch stopwatch = new();
 
     private int logIndex = 0;
@@ -338,8 +337,11 @@
         {
             foreach (var file in e.GetMultipleFiles())
             {
-                MemoryStream stream = new();
-                await file.OpenReadStream(maxFileSize).CopyToAsync(stream);
+                using MemoryStream stream = new();
+                await using (var fileStream = file.OpenReadStream(maxFileSize))
+                {
+                    await fileStream.CopyToAsync(stream);
+                }
                 stream.Position = 0;
 
                 survey.SetupPositionsFromFile(stream);
@@ -430,8 +432,6 @@
             options.CloseAfterNavigation = true;
             options.Icon = Icons.Material.Outlined.TaskAlt;
         });
-
-        // cts.Token.ThrowIfCancellationRequested();
     }
 
     private Task<WebWorkerPool> StartWorkers()
