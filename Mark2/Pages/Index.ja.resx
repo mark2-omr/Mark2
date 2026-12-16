@@ -123,11 +123,17 @@
   <data name="AdvancedSettings" xml:space="preserve">
     <value>詳細設定</value>
   </data>
+  <data name="AllImages" xml:space="preserve">
+    <value>すべて</value>
+  </data>
   <data name="AreaThreshold" xml:space="preserve">
     <value>面積閾値</value>
   </data>
   <data name="Auto" xml:space="preserve">
     <value>自動</value>
+  </data>
+  <data name="BlankAnswers" xml:space="preserve">
+    <value>空欄</value>
   </data>
   <data name="ColorThreshold" xml:space="preserve">
     <value>色閾値</value>
@@ -138,11 +144,17 @@
   <data name="Download" xml:space="preserve">
     <value>ダウンロード</value>
   </data>
+  <data name="DownloadLogImage" xml:space="preserve">
+    <value>ログ画像をダウンロード</value>
+  </data>
   <data name="ElapsedTime" xml:space="preserve">
     <value>処理時間</value>
   </data>
   <data name="FailedImagesMessageSuffix" xml:space="preserve">
     <value>個の画像ファイルを認識できませんでした。</value>
+  </data>
+  <data name="GalleryRange" xml:space="preserve">
+    <value>{0}–{1} / {2}枚</value>
   </data>
   <data name="GitHubRepository" xml:space="preserve">
     <value>GitHubリポジトリ</value>
@@ -180,17 +192,44 @@
   <data name="MarkRecognition" xml:space="preserve">
     <value>マーク認識</value>
   </data>
+  <data name="MultipleAnswers" xml:space="preserve">
+    <value>複数マーク</value>
+  </data>
   <data name="NewVersionReady" xml:space="preserve">
     <value>新しいバージョンが利用可能です。</value>
   </data>
+  <data name="NextImage" xml:space="preserve">
+    <value>次の画像</value>
+  </data>
+  <data name="NoAnswersToCheck" xml:space="preserve">
+    <value>確認が必要な回答はありません。</value>
+  </data>
   <data name="Parallelism" xml:space="preserve">
     <value>並列数</value>
+  </data>
+  <data name="PreviousImage" xml:space="preserve">
+    <value>前の画像</value>
+  </data>
+  <data name="RecognitionError" xml:space="preserve">
+    <value>エラー</value>
+  </data>
+  <data name="RecognitionErrorMessage" xml:space="preserve">
+    <value>この画像は認識できませんでした。</value>
   </data>
   <data name="RepositoryLoadingError" xml:space="preserve">
     <value>座標データを読み込むことができません。URLを確認して、ページを再読み込みしてください。</value>
   </data>
   <data name="Seconds" xml:space="preserve">
     <value>秒</value>
+  </data>
+  <data name="ShowOriginalSize" xml:space="preserve">
+    <value>原寸で表示</value>
+  </data>
+  <data name="ShowWholeImage" xml:space="preserve">
+    <value>全体を表示</value>
+  </data>
+  <data name="SpreadsheetRow" xml:space="preserve">
+    <value>Excelの「No」: {0}</value>
   </data>
   <data name="StartingWorkers" xml:space="preserve">
     <value>ワーカーを起動中...</value>
@@ -200,6 +239,9 @@
   </data>
   <data name="UpdateNow" xml:space="preserve">
     <value>今すぐ更新</value>
+  </data>
+  <data name="WithBlankAnswers" xml:space="preserve">
+    <value>空欄あり</value>
   </data>
   <data name="WorkersError" xml:space="preserve">
     <value>ワーカーを起動できませんでした。マーク認識を開始すると、もう一度起動します。</value>

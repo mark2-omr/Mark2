@@ -6,6 +6,8 @@ Guidance for coding agents working in this repository.
 
 Mark2 is a mark recognition (OMR) web app. It is a Blazor WebAssembly app (`Mark2/Mark2.csproj`) that runs entirely in the browser and is deployed to GitHub Pages. Users load a layout (from a file or from `https://repository.mark2.org/<surveyId>.json`) and scanned images, run recognition, and download the results as a spreadsheet.
 
+When the recognition is completed, all the images are shown in a gallery with small versions of their log images, which can be filtered by the images to check (errors, multiple marks, blank answers). The small versions are created together with the recognition. The log image itself is only created when an image is opened.
+
 Image recognition runs in a pool of Web Workers (`Mark2Worker/Mark2Worker.csproj`, from the `blazorwebworker` template), one less than the logical processors by default (Parallelism in the advanced settings), each starting its own .NET runtime off the UI thread. Starting the runtimes takes several seconds, so `Pages/Index.razor` starts the pool in the background when the page opens (and again when the parallelism is changed, or on Start when no worker could start). The recognition can start as soon as the first worker is ready, and the others join it as they become ready. The number of workers that are ready is shown below the Start button. Images are recognized in parallel. This is experimental (branch `experiment/web-worker`).
 
 ## Tech stack
@@ -35,7 +37,10 @@ The repository is managed by the `Mark2.slnx` solution at the root. Each project
 | `Program.cs` | Host setup (localization, MudBlazor services) |
 | `Pages/Index.razor` | The main (and only) page: UI and workflow |
 | `Pages/Index.resx`, `Pages/Index.ja.resx` | UI strings (English / Japanese) |
+| `Components/ResultGallery.razor` | Gallery of the results: filters, pager, thumbnails |
+| `Components/LogImageDialog.razor` | Dialog with the log image of one image and its answers to check: zoom, download, moving to the other images |
 | `Models/Survey.cs` | Layout loading, sending each image to the worker, spreadsheet export |
+| `Models/ImageResult.cs` | Result of one image: answers, thumbnail, and the answers to check |
 | `Models/*.cs` | Repository data model (`Repository`, `RepositoryPayload`) |
 | `Layout/MainLayout.razor` | App layout |
 | `wwwroot/` | Static assets, `index.html` (startup loading screen), service worker, JS |

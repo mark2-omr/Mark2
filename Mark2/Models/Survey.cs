@@ -29,15 +29,14 @@ public class Survey
     public double ColorThreshold { get; set; }
     public List<Page> Pages { get; set; }
 
-    public Dictionary<string, List<List<int>>> Answers { get; set; }
-    public string SelectedLogImage { get; set; }
+    // In the order of ImageFiles. They are all set when the recognition is completed.
+    public ImageResult[] Results { get; set; }
 
     public Survey()
     {
         ImageFiles = new List<IBrowserFile>();
         Pages = [];
-        Answers = [];
-        SelectedLogImage = string.Empty;
+        Results = [];
     }
 
     public async Task FetchRepository(string surveyId)
@@ -240,17 +239,16 @@ public class Survey
 
     private static string StringCellValue(IXLCell cell) => CellValue(cell).ToString(CultureInfo.CurrentCulture);
 
-    // The number of images that could not be recognized (all their answers are the error answer)
-    public int FailedImageCount => Answers.Values.Count(answers => answers.Any(answer => answer is [-999, -999]));
+    public int FailedImageCount => Results.Count(result => result.IsError);
 
-    public async Task Recognize(int index, WebWorkerPool workers, bool updateLogImage = false)
+    public async Task Recognize(int index, WebWorkerPool workers)
     {
         var page = Pages[index % Pages.Count];
 
         RecognitionResult result;
         try
         {
-            result = await RecognizeImage(index, page, workers, updateLogImage);
+            result = await RecognizeImage(ImageFiles[index], page, workers, false);
         }
         catch (Exception ex)
         {
@@ -263,29 +261,21 @@ public class Survey
             };
         }
 
-        Answers[ImageFiles[index].Name] = result.Answers;
-        if (updateLogImage)
-        {
-            SelectedLogImage = result.LogImage ?? string.Empty;
-        }
+        var firstQuestionNumber = Pages.Take(index % Pages.Count).Sum(page => page.Questions.Count) + 1;
+        Results[index] = new(ImageFiles[index], page, index / Pages.Count + 1, firstQuestionNumber, result);
     }
 
-    // Only creates the log image again. The answers stay as they were recognized,
+    // Only creates the log image (PNG in Base64). The answers stay as they were recognized,
     // so that an error here does not replace them.
-    public async Task LoadLogImage(int index, WebWorkerPool workers)
-    {
-        // Do not leave the log image of another file when this one fails
-        SelectedLogImage = string.Empty;
-        var result = await RecognizeImage(index, Pages[index % Pages.Count], workers, true);
-        SelectedLogImage = result.LogImage ?? string.Empty;
-    }
+    public async Task<string?> CreateLogImage(ImageResult result, WebWorkerPool workers) =>
+        (await RecognizeImage(result.File, result.Page, workers, true)).LogImage;
 
     // The image is recognized in the Web Worker so that the UI thread stays responsive
-    private async Task<RecognitionResult> RecognizeImage(int index, Page page, WebWorkerPool workers, bool withLogImage)
+    private async Task<RecognitionResult> RecognizeImage(IBrowserFile file, Page page, WebWorkerPool workers, bool withLogImage)
     {
         using MemoryStream stream = new();
         // The browser keeps a reference to the file until its stream is disposed
-        await using (var fileStream = ImageFiles[index].OpenReadStream(1024 * 1024 * 24))
+        await using (var fileStream = file.OpenReadStream(1024 * 1024 * 24))
         {
             await fileStream.CopyToAsync(stream);
         }
@@ -330,7 +320,7 @@ public class Survey
         int rowIndex = 1;
         int itemIndex = 0;
         List<string> names = [];
-        foreach (var _answers in Answers.OrderBy(d => d.Key, StringComparison.OrdinalIgnoreCase.WithNaturalSort()))
+        foreach (var result in Results)
         {
             // first page
             if (itemIndex % Pages.Count == 0)
@@ -342,8 +332,8 @@ public class Survey
                 names = [];
             }
 
-            names.Add(_answers.Key);
-            foreach (var answer in _answers.Value)
+            names.Add(result.File.Name);
+            foreach (var answer in result.Answers)
             {
                 var cell = GetCell(row, questionIndex);
                 if (answer.Count == 0)
@@ -369,7 +359,7 @@ public class Survey
             }
 
             // last page
-            if ((itemIndex + 1) % Pages.Count == 0 || itemIndex + 1 == Answers.Count)
+            if ((itemIndex + 1) % Pages.Count == 0 || itemIndex + 1 == Results.Length)
             {
                 GetCell(row, 1).Value = string.Join(";", names);
             }
