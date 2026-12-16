@@ -39,7 +39,8 @@
             @if (surveyId != null)
             {
                 <MudItem xs="12">
-                    <MudSelect @bind-Value="@repositoryPayloadName" T="string" Variant="Variant.Outlined" AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft">
+                    <MudSelect Value="@repositoryPayloadName" ValueChanged="SelectRepositoryPayload" T="string" Disabled="@stopwatch.IsRunning"
+                        Variant="Variant.Outlined" AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft">
                         @foreach (var payload in survey.RepositoryPayloads)
                         {
                             <MudSelectItem T="string" Value=@payload.Name />
@@ -297,13 +298,27 @@
         }
     }
 
+    // The progress and the results no longer apply when the images or the layout change
+    private void ResetResults()
+    {
+        processed = 0;
+        isCompleted = false;
+    }
+
+    private void SelectRepositoryPayload(string? name)
+    {
+        if (name != repositoryPayloadName)
+        {
+            repositoryPayloadName = name;
+            ResetResults();
+        }
+    }
+
     private void LoadImageFiles(InputFileChangeEventArgs e)
     {
         // A canceled file dialog also ends up here with no files. InputFile then discards the files
         // selected before, so they can no longer be read and are cleared here as well.
-        // The progress and the results of the previous images no longer apply to the new images.
-        processed = 0;
-        isCompleted = false;
+        ResetResults();
         imageFiles = new List<IBrowserFile>();
         foreach (var file in e.GetMultipleFiles(maxAllowedFiles))
         {
@@ -350,21 +365,42 @@
 
                 survey.SetupPositionsFromFile(stream);
                 hasLayout = true;
+                ResetResults();
             }
             layoutMessage = Loc["LoadedLayoutMessage"];
         }
         catch (Exception ex)
         {
+            // The results of the previous layout stay, since it is not replaced
             hasLayout = false;
-            layoutMessage = ex.Message;
+            layoutMessage = LayoutErrorMessage(ex);
         }
+    }
+
+    private string LayoutErrorMessage(Exception ex)
+    {
+        if (ex is InvalidLayoutException)
+        {
+            return Loc[ex.Message];
+        }
+
+        Console.WriteLine(ex.Message);
+        return Loc["LayoutLoadingError"];
     }
 
     private async Task Start()
     {
         if (surveyId != null)
         {
-            survey.SetupPositionsFromRepository(repositoryPayloadName);
+            try
+            {
+                survey.SetupPositionsFromRepository(repositoryPayloadName);
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add(LayoutErrorMessage(ex), Severity.Error);
+                return;
+            }
         }
 
         processed = 0;
