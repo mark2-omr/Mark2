@@ -1,0 +1,245 @@
+@using Mark2Worker
+@using Microsoft.Extensions.Localization
+
+@implements IDisposable
+
+@inject IJSRuntime JSRuntime
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<Mark2.Pages.Index> Loc
+
+<MudDialog OnKeyDown="HandleKeyDown">
+    <TitleContent>
+        <div class="log-image-title">
+            <MudText Typo="Typo.h6" Class="log-image-name">@Result.File.Name</MudText>
+            <MudIconButton Icon="@(isZoomed ? Icons.Material.Filled.ZoomOut : Icons.Material.Filled.ZoomIn)"
+                Color="Color.Primary" Disabled="@(logImage == null)" OnClick="() => ToggleZoom(null)"
+                title="@Loc[isZoomed ? "ShowWholeImage" : "ShowOriginalSize"]" aria-label="@Loc[isZoomed ? "ShowWholeImage" : "ShowOriginalSize"]" />
+            <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Primary" Disabled="@(logImage == null)"
+                OnClick="Download" title="@Loc["DownloadLogImage"]" aria-label="@Loc["DownloadLogImage"]" />
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <div class="log-image-content">
+            <div @ref="view" tabindex="-1" class="log-image-view @(isZoomed ? "log-image-zoomed" : null)">
+                @if (logImage != null)
+                {
+                    <img src="data:image/png;base64,@logImage" alt="@Result.File.Name" @onclick="ToggleZoom" />
+                }
+                else if (!isLoading)
+                {
+                    <MudAlert Severity="Severity.Error">@Loc["LogImageError"]</MudAlert>
+                }
+                else
+                {
+                    @* The thumbnail has the same shape, so it stands in for the log image until that is ready *@
+                    @if (ResultGallery.ThumbnailUrl(Result) is { } thumbnail)
+                    {
+                        <img class="log-image-loading" src="@thumbnail" alt="" />
+                    }
+                    <MudProgressCircular Class="log-image-progress" Color="Color.Primary" Indeterminate="true" />
+                }
+            </div>
+            <div class="log-image-info">
+                <MudText Typo="Typo.body2">@Loc["SpreadsheetRow", Result.RowNumber]</MudText>
+                @if (Result.IsError)
+                {
+                    <MudText Typo="Typo.body2"><span class="result-label result-label-error">@Loc["RecognitionError"]</span></MudText>
+                    <MudText Typo="Typo.body2">@Loc["RecognitionErrorMessage"]</MudText>
+                }
+                else if (Result.MultipleAnswers.Count == 0 && Result.BlankAnswers.Count == 0)
+                {
+                    <MudText Typo="Typo.body2">@Loc["NoAnswersToCheck"]</MudText>
+                }
+                @if (Result.MultipleAnswers.Count > 0)
+                {
+                    <MudText Typo="Typo.body2"><span class="result-label result-label-multiple">@Loc["MultipleAnswers"] @Result.MultipleAnswers.Count</span></MudText>
+                    <ul>
+                        @foreach (var question in Result.MultipleAnswers)
+                        {
+                            <li>@QuestionName(question): @string.Join(";", question.Answers)</li>
+                        }
+                    </ul>
+                }
+                @if (Result.BlankAnswers.Count > 0)
+                {
+                    <MudText Typo="Typo.body2"><span class="result-label result-label-blank">@Loc["BlankAnswers"] @Result.BlankAnswers.Count</span></MudText>
+                    <ul>
+                        @foreach (var question in Result.BlankAnswers)
+                        {
+                            <li>@QuestionName(question)</li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <div class="log-image-actions">
+            <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Variant="Variant.Filled" Color="Color.Primary"
+                Disabled="@(position == 0)" OnClick="() => Move(-1)" title="@Loc["PreviousImage"]" aria-label="@Loc["PreviousImage"]" />
+            <MudText Typo="Typo.body2">@(position + 1) / @Results.Count</MudText>
+            <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Variant="Variant.Filled" Color="Color.Primary"
+                Disabled="@(position == Results.Count - 1)" OnClick="() => Move(1)" title="@Loc["NextImage"]" aria-label="@Loc["NextImage"]" />
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code
+{
+    [Parameter, EditorRequired]
+    public required Survey Survey { get; set; }
+
+    [Parameter, EditorRequired]
+    public required Func<Task<WebWorkerPool>> GetWorkers { get; set; }
+
+    // The images to move between, and the position of the first one to show
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<ImageResult> Results { get; set; }
+
+    [Parameter]
+    public int Position { get; set; }
+
+    [Parameter]
+    public EventCallback<int> PositionChanged { get; set; }
+
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private int position;
+    private ImageResult Result => Results[position];
+
+    private string? logImage;
+    private bool isLoading = false;
+    private bool isDisposed = false;
+
+    // The keys no longer reach the dialog when the button that has the focus is disabled, so the focus moves
+    // here before that. It also does when the image is zoomed, so that the arrow keys scroll it.
+    private ElementReference view;
+    private bool focusView = false;
+
+    private bool isZoomed = false;
+    // Where the image was clicked, from 0 to 1, to scroll there after it is shown in its original size
+    private double[]? zoomPoint;
+
+    private static string QuestionName(QuestionAnswers question) => $"{question.Number}. {question.Text}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        position = Position;
+        await LoadLogImage();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusView)
+        {
+            focusView = false;
+            await view.FocusAsync(preventScroll: true);
+        }
+
+        if (zoomPoint is { } point)
+        {
+            zoomPoint = null;
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("scrollToImagePoint", view, point);
+            }
+            catch (JSException)
+            {
+                // The image is zoomed, but not scrolled to the point
+            }
+        }
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        // The arrow keys scroll the image while it is zoomed
+        if (!isZoomed && e.Key is "ArrowLeft" or "ArrowRight")
+        {
+            // Any of the buttons can have the focus, and some are disabled until the log image is ready
+            await Move(e.Key == "ArrowLeft" ? -1 : 1, true);
+        }
+    }
+
+    private async Task Move(int offset, bool withKey = false)
+    {
+        if (position + offset < 0 || position + offset >= Results.Count)
+        {
+            return;
+        }
+
+        position += offset;
+        isZoomed = false;
+        focusView = withKey || position == 0 || position == Results.Count - 1;
+        await PositionChanged.InvokeAsync(position);
+        await LoadLogImage();
+    }
+
+    // Creates the log image of the selected image. When another image is selected in the meantime, the one
+    // that is being created is not shown, and only the last one selected is created after it.
+    private async Task LoadLogImage()
+    {
+        logImage = null;
+        if (isLoading)
+        {
+            return;
+        }
+
+        isLoading = true;
+        ImageResult result;
+        string? image;
+        do
+        {
+            result = Result;
+            image = null;
+            try
+            {
+                image = await Survey.CreateLogImage(result, await GetWorkers());
+            }
+            catch (Exception ex)
+            {
+                if (!isDisposed && result == Result)
+                {
+                    // The message of a JavaScript error is followed by its stack trace
+                    Snackbar.Add(ex.Message.Split('\n')[0], Severity.Error);
+                }
+            }
+        }
+        while (!isDisposed && result != Result);
+
+        logImage = image;
+        isLoading = false;
+    }
+
+    private async Task ToggleZoom(MouseEventArgs? e)
+    {
+        if (!isZoomed && e != null)
+        {
+            try
+            {
+                zoomPoint = await JSRuntime.InvokeAsync<double[]>("imagePoint", view, e.OffsetX, e.OffsetY);
+            }
+            catch (JSException)
+            {
+                // Zoom without scrolling to the point
+            }
+        }
+        isZoomed = !isZoomed;
+        focusView = true;
+    }
+
+    private async Task Download()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("FileSaveAs",
+                $"Mark2-Log-{Path.GetFileNameWithoutExtension(Result.File.Name)}.png", "image/png", logImage);
+        }
+        catch (JSException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    public void Dispose() => isDisposed = true;
+}

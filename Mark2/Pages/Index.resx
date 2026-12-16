@@ -123,11 +123,17 @@
   <data name="AdvancedSettings" xml:space="preserve">
     <value>Advanced Settings</value>
   </data>
+  <data name="AllImages" xml:space="preserve">
+    <value>All</value>
+  </data>
   <data name="AreaThreshold" xml:space="preserve">
     <value>Area Threshold</value>
   </data>
   <data name="Auto" xml:space="preserve">
     <value>Auto</value>
+  </data>
+  <data name="BlankAnswers" xml:space="preserve">
+    <value>Blank</value>
   </data>
   <data name="ColorThreshold" xml:space="preserve">
     <value>Color Threshold</value>
@@ -138,11 +144,17 @@
   <data name="Download" xml:space="preserve">
     <value>Download</value>
   </data>
+  <data name="DownloadLogImage" xml:space="preserve">
+    <value>Download the log image</value>
+  </data>
   <data name="ElapsedTime" xml:space="preserve">
     <value>Elapsed Time</value>
   </data>
   <data name="FailedImagesMessageSuffix" xml:space="preserve">
     <value>images could not be recognized.</value>
+  </data>
+  <data name="GalleryRange" xml:space="preserve">
+    <value>{0}–{1} of {2} images</value>
   </data>
   <data name="GitHubRepository" xml:space="preserve">
     <value>GitHub Repository</value>
@@ -180,17 +192,44 @@
   <data name="MarkRecognition" xml:space="preserve">
     <value>Mark Recognition</value>
   </data>
+  <data name="MultipleAnswers" xml:space="preserve">
+    <value>Multiple marks</value>
+  </data>
   <data name="NewVersionReady" xml:space="preserve">
     <value>A new version is available.</value>
   </data>
+  <data name="NextImage" xml:space="preserve">
+    <value>Next image</value>
+  </data>
+  <data name="NoAnswersToCheck" xml:space="preserve">
+    <value>No answers to check.</value>
+  </data>
   <data name="Parallelism" xml:space="preserve">
     <value>Parallelism</value>
+  </data>
+  <data name="PreviousImage" xml:space="preserve">
+    <value>Previous image</value>
+  </data>
+  <data name="RecognitionError" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="RecognitionErrorMessage" xml:space="preserve">
+    <value>This image could not be recognized.</value>
   </data>
   <data name="RepositoryLoadingError" xml:space="preserve">
     <value>Repository Loading Error</value>
   </data>
   <data name="Seconds" xml:space="preserve">
     <value>seconds</value>
+  </data>
+  <data name="ShowOriginalSize" xml:space="preserve">
+    <value>Show in original size</value>
+  </data>
+  <data name="ShowWholeImage" xml:space="preserve">
+    <value>Show the whole image</value>
+  </data>
+  <data name="SpreadsheetRow" xml:space="preserve">
+    <value>No in the spreadsheet: {0}</value>
   </data>
   <data name="StartingWorkers" xml:space="preserve">
     <value>Starting workers...</value>
@@ -200,6 +239,9 @@
   </data>
   <data name="UpdateNow" xml:space="preserve">
     <value>Update now</value>
+  </data>
+  <data name="WithBlankAnswers" xml:space="preserve">
+    <value>With blanks</value>
   </data>
   <data name="WorkersError" xml:space="preserve">
     <value>The workers could not be started. Start the recognition to try again.</value>

@@ -1,6 +1,7 @@
 ﻿namespace Mark2Worker;
 
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Jpeg;
 using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.PixelFormats;
 
@@ -21,9 +22,10 @@ public class Item : IDisposable
     private const double MinSquareScore = 0.1;
     private const double DistortionTolerance = 0.3;
 
+    // Sharp enough for the size the thumbnails are shown at on a high-density display
+    private const int ThumbnailWidth = 320;
+
     public Image<Rgba32> Image { get; set; }
-    // Only created when the log image is requested, so that the full-size copy is not kept otherwise
-    public Image<Rgba32>? LogImage { get; set; }
     public List<Square> Squares { get; set; }
     public Page Page { get; set; }
     public double ColorThreshold { get; set; }
@@ -36,15 +38,23 @@ public class Item : IDisposable
         ColorType = PngColorType.Rgb,
         BitDepth = PngBitDepth.Bit8
     };
+    private static readonly JpegEncoder ThumbnailEncoder = new()
+    {
+        ColorType = JpegColorType.YCbCrRatio420,
+        Quality = 70,
+        SkipMetadata = true
+    };
 
-    public Item(Page page, double colorThreshold, double areaThreshold, Image<Rgba32> image, bool withLogImage = false)
+    // The areas that were recognized and their colors, drawn over the log image and the thumbnail
+    private readonly List<(int X, int Y, int Width, int Height, Rgba32 Color, float Alpha)> overlays = [];
+
+    public Item(Page page, double colorThreshold, double areaThreshold, Image<Rgba32> image)
     {
         Page = page;
         ColorThreshold = colorThreshold;
         AreaThreshold = areaThreshold;
         Image = image;
 
-        LogImage = withLogImage ? image.Clone() : null;
         Squares = [];
         Answers = [];
     }
@@ -197,21 +207,29 @@ public class Item : IDisposable
         return [(int)xq, (int)yq];
     }
 
-    public void FillRect(int x, int y, int w, int h, Rgba32 c, float a)
+    private void FillRect(int x, int y, int w, int h, Rgba32 c, float a)
     {
-        if (LogImage == null)
-        {
-            return;
-        }
+        overlays.Add((x, y, w, h, c, a));
+    }
 
-        for (int i = x; i < w + x; i++)
+    // Draws the overlays on the image or on a smaller version of it
+    private void DrawOverlays(Image<Rgba32> image)
+    {
+        var scaleX = (double)image.Width / Image.Width;
+        var scaleY = (double)image.Height / Image.Height;
+        foreach (var (x, y, w, h, c, a) in overlays)
         {
-            for (int j = y; j < h + y; j++)
+            var (left, right) = ((int)Math.Round(x * scaleX), (int)Math.Round((x + w) * scaleX));
+            var (top, bottom) = ((int)Math.Round(y * scaleY), (int)Math.Round((y + h) * scaleY));
+            for (int i = Math.Max(left, 0); i < Math.Min(right, image.Width); i++)
             {
-                LogImage[i, j] = new Rgba32(
-                    ((float)LogImage[i, j].R * (1.0f - a) + (float)c.R * a) / 255.0f,
-                    ((float)LogImage[i, j].G * (1.0f - a) + (float)c.G * a) / 255.0f,
-                    ((float)LogImage[i, j].B * (1.0f - a) + (float)c.B * a) / 255.0f);
+                for (int j = Math.Max(top, 0); j < Math.Min(bottom, image.Height); j++)
+                {
+                    image[i, j] = new Rgba32(
+                        ((float)image[i, j].R * (1.0f - a) + (float)c.R * a) / 255.0f,
+                        ((float)image[i, j].G * (1.0f - a) + (float)c.G * a) / 255.0f,
+                        ((float)image[i, j].B * (1.0f - a) + (float)c.B * a) / 255.0f);
+                }
             }
         }
     }
@@ -304,28 +322,81 @@ public class Item : IDisposable
         return Answers;
     }
 
-    public string ErrorImageBase64()
+    // Covers the whole image in red instead of the areas found before the error
+    public void MarkAsError()
     {
-        LogImage?.Dispose();
-        LogImage = Image.Clone();
-        FillRect(0, 0, LogImage.Width, LogImage.Height,
-            Color.ParseHex("#FF0000FF").ToPixel<Rgba32>(), 0.4f);
+        overlays.Clear();
+        FillRect(0, 0, Image.Width, Image.Height, Color.ParseHex("#FF0000FF").ToPixel<Rgba32>(), 0.4f);
+    }
 
+    // Draws on the image itself, so that no full-size copy is needed. Call it after the recognition.
+    public string LogImageBase64()
+    {
+        DrawOverlays(Image);
         using MemoryStream stream = new();
-        LogImage!.SaveAsPng(stream, LogImageEncoder);
+        Image.SaveAsPng(stream, LogImageEncoder);
         return Convert.ToBase64String(stream.ToArray());
     }
 
-    public string LogImageBase64()
+    public byte[] ThumbnailJpeg()
     {
+        using var thumbnail = Shrink(ThumbnailWidth);
+        DrawOverlays(thumbnail);
+
         using MemoryStream stream = new();
-        LogImage!.SaveAsPng(stream, LogImageEncoder);
-        return Convert.ToBase64String(stream.ToArray());
+        thumbnail.SaveAsJpeg(stream, ThumbnailEncoder);
+        return stream.ToArray();
+    }
+
+    // Averages the pixels that fall on each pixel of the smaller image. This is done for every image that is
+    // recognized, and Resize of ImageSharp would take about half as long as the recognition itself.
+    private Image<Rgba32> Shrink(int maxWidth)
+    {
+        var width = Math.Min(maxWidth, Image.Width);
+        var height = Math.Clamp((int)Math.Round((double)Image.Height * width / Image.Width), 1, Image.Height);
+        Image<Rgba32> shrunk = new(width, height);
+
+        // The first column of the image for each column of the smaller one, and the end of the last one
+        var columns = Enumerable.Range(0, width + 1).Select(x => (int)((long)x * Image.Width / width)).ToArray();
+        var sums = new int[width * 3];
+        Image.ProcessPixelRows(shrunk, (source, target) =>
+        {
+            for (var y = 0; y < height; y++)
+            {
+                var top = (int)((long)y * source.Height / height);
+                var bottom = (int)((long)(y + 1) * source.Height / height);
+                Array.Clear(sums);
+                for (var sourceY = top; sourceY < bottom; sourceY++)
+                {
+                    var row = source.GetRowSpan(sourceY);
+                    for (var x = 0; x < width; x++)
+                    {
+                        var (r, g, b) = (0, 0, 0);
+                        foreach (var pixel in row[columns[x]..columns[x + 1]])
+                        {
+                            r += pixel.R;
+                            g += pixel.G;
+                            b += pixel.B;
+                        }
+                        sums[x * 3] += r;
+                        sums[x * 3 + 1] += g;
+                        sums[x * 3 + 2] += b;
+                    }
+                }
+
+                var targetRow = target.GetRowSpan(y);
+                for (var x = 0; x < width; x++)
+                {
+                    var count = (columns[x + 1] - columns[x]) * (bottom - top);
+                    targetRow[x] = new Rgba32((byte)(sums[x * 3] / count), (byte)(sums[x * 3 + 1] / count), (byte)(sums[x * 3 + 2] / count));
+                }
+            }
+        });
+        return shrunk;
     }
 
     public void Dispose()
     {
         Image.Dispose();
-        LogImage?.Dispose();
     }
 }

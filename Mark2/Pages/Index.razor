@@ -1,5 +1,6 @@
 ﻿@page "/"
 
+@using Mark2.Components
 @using Mark2Worker
 @using Microsoft.Extensions.Localization
 
@@ -102,7 +103,7 @@
                             @Loc["ColorThreshold"]: @colorThreshold.ToString()
                         </MudSlider>
                         <MudSelect Value="parallelism" ValueChanged="SelectParallelism" T="int" Label="@Loc["Parallelism"]"
-                            Disabled="@(stopwatch.IsRunning || isLoadingLogImage)" Variant="Variant.Outlined"
+                            Disabled="@stopwatch.IsRunning" Variant="Variant.Outlined"
                             ToStringFunc="ParallelismText" AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft"
                             Style="margin-top: 1em;">
                             @for (int n = 1; n <= hardwareConcurrency; n++)
@@ -173,64 +174,7 @@
 
 @if (isCompleted)
 {
-    <MudCard Style="margin: 2em 0; height: 1000;">
-        <MudCardHeader>
-            <CardHeaderContent>
-                <MudText Typo="Typo.body1">@survey.ImageFiles[logIndex].Name</MudText>
-            </CardHeaderContent>
-            <CardHeaderActions>
-                @if (isLoadingLogImage || survey.SelectedLogImage == "")
-                {
-                    <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Default" Disabled=true />
-                }
-                else
-                {
-                    <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Primary" OnClick=DownloadLogImage />
-                }
-            </CardHeaderActions>
-        </MudCardHeader>
-        <MudCardContent Style="padding-bottom: 2.5em;">
-            <MudGrid>
-                <MudItem xs="2" Class="d-flex align-center justify-center">
-                    @if (logIndex > 0 && !isLoadingLogImage)
-                    {
-                        <MudFab StartIcon="@Icons.Material.Filled.ChevronLeft" Color="Color.Primary"
-                            OnClick=DecrementLogIndex />
-                    }
-                    else
-                    {
-                        <MudFab StartIcon="@Icons.Material.Filled.ChevronLeft" Color="Color.Default" Disabled=true />
-                    }
-                </MudItem>
-                <MudItem xs="8" Class="d-flex align-center justify-center">
-                    @if (isLoadingLogImage)
-                    {
-                        <MudSkeleton SkeletonType="SkeletonType.Rectangle" Animation="Animation.Wave" Width="80%" Height="auto"
-                            Style="aspect-ratio: 1 / 1.41421356;" />
-                    }
-                    else if (survey.SelectedLogImage == "")
-                    {
-                        <MudAlert Severity="Severity.Error">@Loc["LogImageError"]</MudAlert>
-                    }
-                    else
-                    {
-                        <img src="data:image/png;base64,@survey.SelectedLogImage" style="width: 80%;" />
-                    }
-                </MudItem>
-                <MudItem xs="2" Class="d-flex align-center justify-center">
-                    @if (logIndex < survey.ImageFiles.Count - 1 && !isLoadingLogImage)
-                    {
-                        <MudFab StartIcon="@Icons.Material.Filled.ChevronRight" Color="Color.Primary"
-                            OnClick=IncrementLogIndex />
-                    }
-                    else
-                    {
-                        <MudFab StartIcon="@Icons.Material.Filled.ChevronRight" Color="Color.Default" Disabled=true />
-                    }
-                </MudItem>
-            </MudGrid>
-        </MudCardContent>
-    </MudCard>
+    <ResultGallery Survey="survey" GetWorkers="GetWorkers" />
 }
 <div>&nbsp;</div>
 
@@ -258,9 +202,6 @@
     private bool isCompleted = false;
     private int processed = 0;
     private System.Diagnostics.Stopwatch stopwatch = new();
-
-    private int logIndex = 0;
-    private bool isLoadingLogImage = false;
 
     // Recognizes the images in parallel off the UI thread. Starting another .NET runtime in each worker
     // takes several seconds, so the workers start in the background when the page opens, while the
@@ -431,9 +372,8 @@
         survey.ImageFiles = imageFiles.OrderBy(x => x.Name, StringComparison.OrdinalIgnoreCase.WithNaturalSort()).ToList();
         survey.AreaThreshold = areaThreshold / 100.0;
         survey.ColorThreshold = colorThreshold / 100.0;
-        survey.Answers = new();
+        survey.Results = new ImageResult[imageFiles.Count];
         isCompleted = false;
-        logIndex = 0;
         stopwatch = new();
         stopwatch.Start();
         await Task.Delay(1);
@@ -465,7 +405,7 @@
             while (next < imageFiles.Count)
             {
                 int i = next++;
-                await survey.Recognize(i, pool, i == 0);
+                await survey.Recognize(i, pool);
                 processed++;
                 progressMessage = $"{processed} / {imageFiles.Count}";
                 StateHasChanged();
@@ -550,16 +490,6 @@
         );
     }
 
-    private async Task DownloadLogImage()
-    {
-        // survey.ImageFiles is in the order of the log images (imageFiles is in the order selected)
-        await FileSaveAs(
-        $"Mark2-Log-{Path.GetFileNameWithoutExtension(survey.ImageFiles[logIndex].Name)}.png",
-        "image/png",
-        survey.SelectedLogImage
-        );
-    }
-
     private async Task FileSaveAs(string filename, string contentType, string content)
     {
         try
@@ -569,42 +499,6 @@
         catch (JSException ex)
         {
             Snackbar.Add(ex.Message, Severity.Error);
-        }
-    }
-
-    private async Task IncrementLogIndex()
-    {
-        if (logIndex < survey.ImageFiles.Count - 1)
-        {
-            logIndex++;
-            await LoadLogImage();
-        }
-    }
-
-    private async Task DecrementLogIndex()
-    {
-        if (logIndex > 0)
-        {
-            logIndex--;
-            await LoadLogImage();
-        }
-    }
-
-    private async Task LoadLogImage()
-    {
-        isLoadingLogImage = true;
-        try
-        {
-            await survey.LoadLogImage(logIndex, await GetWorkers());
-        }
-        catch (Exception ex)
-        {
-            // The message of a JavaScript error is followed by its stack trace
-            Snackbar.Add(ex.Message.Split('\n')[0], Severity.Error);
-        }
-        finally
-        {
-            isLoadingLogImage = false;
         }
     }
 

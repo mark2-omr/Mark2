@@ -1,0 +1,170 @@
+@using Mark2Worker
+@using Microsoft.Extensions.Localization
+
+@inject IDialogService DialogService
+@inject IJSRuntime JSRuntime
+@inject IStringLocalizer<Mark2.Pages.Index> Loc
+
+<MudCard id="gallery" Style="margin: 2em 0;">
+    <MudCardContent>
+        <MudChipSet T="Filter" SelectionMode="SelectionMode.SingleSelection" SelectedValue="filter"
+            SelectedValueChanged="SelectFilter" Variant="Variant.Outlined" CheckMark="true">
+            @foreach (var (value, name, color) in Filters)
+            {
+                var count = Survey.Results.Count(result => Matches(result, value));
+                <MudChip T="Filter" Value="value" Color="color" SelectedColor="color" Disabled="@(count == 0 && value != filter)">
+                    @Loc[name] @count
+                </MudChip>
+            }
+        </MudChipSet>
+
+        @Pager
+
+        <MudGrid Spacing="3">
+            @foreach (var (result, thumbnail, position) in items)
+            {
+                <MudItem @key="result" xs="6" sm="4" md="3" lg="2">
+                    <button type="button" class="gallery-item @(result.IsError ? "gallery-item-error" : null)"
+                        title="@result.File.Name" @onclick="() => Open(position)">
+                        <span class="gallery-thumbnail">
+                            @if (thumbnail != null)
+                            {
+                                <img src="@thumbnail" alt="" />
+                            }
+                            else
+                            {
+                                <MudIcon Icon="@Icons.Material.Filled.BrokenImage" Size="Size.Large" />
+                            }
+                        </span>
+                        <span class="gallery-name">@result.File.Name</span>
+                        <span class="gallery-labels">
+                            @if (result.IsError)
+                            {
+                                <span class="result-label result-label-error">@Loc["RecognitionError"]</span>
+                            }
+                            @if (result.MultipleAnswers.Count > 0)
+                            {
+                                <span class="result-label result-label-multiple">@Loc["MultipleAnswers"] @result.MultipleAnswers.Count</span>
+                            }
+                            @if (result.BlankAnswers.Count > 0)
+                            {
+                                <span class="result-label result-label-blank">@Loc["BlankAnswers"] @result.BlankAnswers.Count</span>
+                            }
+                        </span>
+                    </button>
+                </MudItem>
+            }
+        </MudGrid>
+
+        @Pager
+    </MudCardContent>
+</MudCard>
+
+@code
+{
+    private enum Filter { All, Error, Multiple, Blank }
+
+    // Fills the rows of the grid whether it has 2, 3, 4 or 6 columns
+    private const int PageSize = 48;
+
+    private static readonly (Filter Value, string Name, Color Color)[] Filters =
+    [
+        (Filter.All, "AllImages", Color.Primary),
+        (Filter.Error, "RecognitionError", Color.Error),
+        (Filter.Multiple, "MultipleAnswers", Color.Primary),
+        (Filter.Blank, "WithBlankAnswers", Color.Primary)
+    ];
+
+    [Parameter, EditorRequired]
+    public required Survey Survey { get; set; }
+
+    // Waits for the workers that create the log images
+    [Parameter, EditorRequired]
+    public required Func<Task<WebWorkerPool>> GetWorkers { get; set; }
+
+    private Filter filter = Filter.All;
+    private List<ImageResult> filtered = [];
+
+    // The images of the selected page, with the URL of the thumbnail and the position in the filtered images.
+    // Only these URLs are created, because there can be thousands of images.
+    private List<(ImageResult Result, string? Thumbnail, int Position)> items = [];
+    private int page = 1;
+
+    private int PageCount => (filtered.Count + PageSize - 1) / PageSize;
+
+    private RenderFragment Pager => @<div class="gallery-pager">
+        <MudText Typo="Typo.body2">
+            @Loc["GalleryRange", (page - 1) * PageSize + 1, Math.Min(page * PageSize, filtered.Count), filtered.Count]
+        </MudText>
+        @if (PageCount > 1)
+        {
+            <MudPagination Count="PageCount" Selected="page" SelectedChanged="SelectPage" Color="Color.Primary"
+                ShowFirstButton="true" ShowLastButton="true" BoundaryCount="1" MiddleCount="3" />
+        }
+    </div>;
+
+    private static bool Matches(ImageResult result, Filter filter) => filter switch
+    {
+        Filter.Error => result.IsError,
+        Filter.Multiple => result.MultipleAnswers.Count > 0,
+        Filter.Blank => result.BlankAnswers.Count > 0,
+        _ => true
+    };
+
+    protected override void OnInitialized() => SelectFilter(Filter.All);
+
+    private void SelectFilter(Filter value)
+    {
+        filter = value;
+        filtered = Survey.Results.Where(result => Matches(result, filter)).ToList();
+        ShowPage(1);
+    }
+
+    private async Task SelectPage(int value)
+    {
+        ShowPage(value);
+        try
+        {
+            // The pager below the images is far from the first image of the page
+            await JSRuntime.InvokeVoidAsync("scrollToGallery");
+        }
+        catch (JSException)
+        {
+            // The page is shown, but not scrolled to its first image
+        }
+    }
+
+    private void ShowPage(int value)
+    {
+        page = value;
+        items = filtered.Select((result, position) => (result, position))
+            .Skip((page - 1) * PageSize).Take(PageSize)
+            .Select(item => (item.result, ThumbnailUrl(item.result), item.position)).ToList();
+    }
+
+    public static string? ThumbnailUrl(ImageResult result) =>
+        result.Thumbnail == null ? null : $"data:image/jpeg;base64,{Convert.ToBase64String(result.Thumbnail)}";
+
+    private async Task Open(int position)
+    {
+        DialogParameters<LogImageDialog> parameters = new()
+        {
+            { dialog => dialog.Survey, Survey },
+            { dialog => dialog.GetWorkers, GetWorkers },
+            { dialog => dialog.Results, filtered },
+            { dialog => dialog.Position, position },
+            { dialog => dialog.PositionChanged, EventCallback.Factory.Create<int>(this, FollowDialog) }
+        };
+        DialogOptions options = new() { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true, CloseButton = true, CloseOnEscapeKey = true };
+        await DialogService.ShowAsync<LogImageDialog>(null, parameters, options);
+    }
+
+    // Shows the page of the image in the dialog, so that it is there when the dialog is closed
+    private void FollowDialog(int position)
+    {
+        if (position / PageSize + 1 != page)
+        {
+            ShowPage(position / PageSize + 1);
+        }
+    }
+}

@@ -393,3 +393,202 @@ code {
         width: 24px;
         background: linear-gradient(90deg, transparent, #fff);
     }
+
+/* The gallery of the results. Multiple marks and blank answers have the same colors as in the spreadsheet. */
+#gallery {
+    scroll-margin-top: calc(var(--mud-appbar-height) + 1em);
+}
+
+.gallery-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5em 1em;
+    margin: 1em 0;
+}
+
+.gallery-item {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0.4em;
+    width: 100%;
+    height: 100%;
+    padding: 0.5em;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: var(--mud-default-borderradius);
+    color: var(--mud-palette-text-primary);
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.gallery-item:hover {
+    background-color: var(--mud-palette-action-default-hover);
+}
+
+.gallery-item:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 2px;
+}
+
+.gallery-item-error {
+    border-color: var(--mud-palette-error);
+}
+
+.gallery-thumbnail {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 1 / 1.41421356;
+    background-color: var(--mud-palette-background-gray);
+}
+
+.gallery-thumbnail img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.gallery-name {
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gallery-labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3em;
+}
+
+.result-label {
+    padding: 0.1em 0.5em;
+    border-radius: 0.8em;
+    color: rgba(0, 0, 0, 0.87);
+    font-size: 0.75rem;
+}
+
+.result-label-error {
+    background-color: #c62828;
+    color: #fff;
+}
+
+.result-label-multiple {
+    background-color: #ff8080;
+}
+
+.result-label-blank {
+    background-color: #ffcc00;
+}
+
+/* The log image in the dialog */
+.log-image-title {
+    display: flex;
+    align-items: center;
+    gap: 0.25em;
+    padding-right: 2em;
+}
+
+.log-image-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.log-image-content {
+    --log-image-height: calc(100vh - 14em);
+    display: flex;
+    gap: 1.5em;
+}
+
+.log-image-view {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    min-width: 0;
+    height: var(--log-image-height);
+    background-color: var(--mud-palette-background-gray);
+}
+
+.log-image-view:focus {
+    outline: none;
+}
+
+.log-image-view img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    cursor: zoom-in;
+}
+
+.log-image-view img.log-image-loading {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.log-image-progress {
+    position: absolute !important;
+}
+
+.log-image-zoomed {
+    display: block;
+    overflow: auto;
+}
+
+.log-image-zoomed img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: none;
+    margin: 0 auto;
+    cursor: zoom-out;
+}
+
+.log-image-info {
+    flex: 0 0 16em;
+    max-height: var(--log-image-height);
+    overflow-y: auto;
+    font-size: 0.875rem;
+}
+
+.log-image-info > * {
+    margin-bottom: 0.75em;
+}
+
+.log-image-info ul {
+    padding-left: 0.5em;
+    list-style: none;
+}
+
+.log-image-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1em;
+    width: 100%;
+}
+
+@media (max-width: 959px) {
+    .log-image-content {
+        --log-image-height: calc(100vh - 24em);
+        flex-direction: column;
+        gap: 0.75em;
+    }
+
+    .log-image-view {
+        flex: none;
+    }
+
+    .log-image-info {
+        flex: none;
+        max-height: 8em;
+    }
+}
