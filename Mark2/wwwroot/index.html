@@ -36,7 +36,9 @@
         <span class="dismiss">🗙</span>
     </div>
     <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
-    <script src="_content/Toolbelt.Blazor.PWA.Updater.Service/script.min.js" no-register></script>
+    <!-- no-register needs a value: the updater ignores an empty one and registers the service worker as well,
+         and then reloads the page on the first visit -->
+    <script src="_content/Toolbelt.Blazor.PWA.Updater.Service/script.min.js" no-register="true"></script>
     <script>
       navigator.serviceWorker.register("service-worker.js", { updateViaCache: "none" })
         .then(registration => Toolbelt.Blazor.PWA.Updater.handleRegistration(registration));
