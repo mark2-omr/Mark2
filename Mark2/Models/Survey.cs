@@ -199,31 +199,26 @@ public class Survey
 
     private static string StringCellValue(IXLCell cell) => CellValue(cell).ToString(CultureInfo.CurrentCulture);
 
-    // The image is recognized in the Web Worker so that the UI thread stays responsive
+    // The number of images that could not be recognized (all their answers are the error answer)
+    public int FailedImageCount => Answers.Values.Count(answers => answers.Any(answer => answer is [-999, -999]));
+
     public async Task Recognize(int index, WebWorkerPool workers, bool updateLogImage = false)
     {
-        using MemoryStream stream = new();
-        // The browser keeps a reference to the file until its stream is disposed
-        await using (var fileStream = ImageFiles[index].OpenReadStream(1024 * 1024 * 24))
-        {
-            await fileStream.CopyToAsync(stream);
-        }
-        var pageJson = JsonSerializer.Serialize(Pages[index % Pages.Count], WorkerJsonContext.Default.Page);
+        var page = Pages[index % Pages.Count];
 
         RecognitionResult result;
         try
         {
-            var resultJson = await workers.InvokeAsync<string>("Mark2Worker.WorkerMethods.Recognize",
-                [stream.ToArray(), pageJson, ColorThreshold, AreaThreshold, updateLogImage]);
-            result = JsonSerializer.Deserialize(resultJson, WorkerJsonContext.Default.RecognitionResult)!;
+            result = await RecognizeImage(index, page, workers, updateLogImage);
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex)
         {
-            // The worker failed or timed out: treat the image as an error, like an image that fails to load
-            Console.WriteLine(ex.Message);
+            // The file could not be read, or the worker failed or timed out: treat the image as an error,
+            // like an image that fails to load, and go on with the other images
+            Console.WriteLine($"{ImageFiles[index].Name}: {ex.Message}");
             result = new()
             {
-                Answers = Pages[index % Pages.Count].Questions.Select(_ => new List<int> { -999, -999 }).ToList()
+                Answers = page.Questions.Select(_ => new List<int> { -999, -999 }).ToList()
             };
         }
 
@@ -232,6 +227,32 @@ public class Survey
         {
             SelectedLogImage = result.LogImage ?? string.Empty;
         }
+    }
+
+    // Only creates the log image again. The answers stay as they were recognized,
+    // so that an error here does not replace them.
+    public async Task LoadLogImage(int index, WebWorkerPool workers)
+    {
+        // Do not leave the log image of another file when this one fails
+        SelectedLogImage = string.Empty;
+        var result = await RecognizeImage(index, Pages[index % Pages.Count], workers, true);
+        SelectedLogImage = result.LogImage ?? string.Empty;
+    }
+
+    // The image is recognized in the Web Worker so that the UI thread stays responsive
+    private async Task<RecognitionResult> RecognizeImage(int index, Page page, WebWorkerPool workers, bool withLogImage)
+    {
+        using MemoryStream stream = new();
+        // The browser keeps a reference to the file until its stream is disposed
+        await using (var fileStream = ImageFiles[index].OpenReadStream(1024 * 1024 * 24))
+        {
+            await fileStream.CopyToAsync(stream);
+        }
+        var pageJson = JsonSerializer.Serialize(page, WorkerJsonContext.Default.Page);
+
+        var resultJson = await workers.InvokeAsync<string>("Mark2Worker.WorkerMethods.Recognize",
+            [stream.ToArray(), pageJson, ColorThreshold, AreaThreshold, withLogImage]);
+        return JsonSerializer.Deserialize(resultJson, WorkerJsonContext.Default.RecognitionResult)!;
     }
 
     public string ResultSpreadsheet()

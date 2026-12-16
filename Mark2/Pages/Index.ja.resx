@@ -141,6 +141,9 @@
   <data name="ElapsedTime" xml:space="preserve">
     <value>処理時間</value>
   </data>
+  <data name="FailedImagesMessageSuffix" xml:space="preserve">
+    <value>個の画像ファイルを認識できませんでした。</value>
+  </data>
   <data name="GitHubRepository" xml:space="preserve">
     <value>GitHubリポジトリ</value>
   </data>
@@ -158,6 +161,9 @@
   </data>
   <data name="LoadLayout" xml:space="preserve">
     <value>座標ファイルの読み込み</value>
+  </data>
+  <data name="LogImageError" xml:space="preserve">
+    <value>ログ画像を作成できませんでした。</value>
   </data>
   <data name="MarkRecognition" xml:space="preserve">
     <value>マーク認識</value>
