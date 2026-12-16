@@ -141,6 +141,9 @@
   <data name="ElapsedTime" xml:space="preserve">
     <value>Elapsed Time</value>
   </data>
+  <data name="FailedImagesMessageSuffix" xml:space="preserve">
+    <value>images could not be recognized.</value>
+  </data>
   <data name="GitHubRepository" xml:space="preserve">
     <value>GitHub Repository</value>
   </data>
@@ -158,6 +161,9 @@
   </data>
   <data name="LoadLayout" xml:space="preserve">
     <value>Load Layout</value>
+  </data>
+  <data name="LogImageError" xml:space="preserve">
+    <value>The log image could not be created.</value>
   </data>
   <data name="MarkRecognition" xml:space="preserve">
     <value>Mark Recognition</value>

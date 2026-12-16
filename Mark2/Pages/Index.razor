@@ -157,7 +157,7 @@
                 <MudText Typo="Typo.body1">@survey.ImageFiles[logIndex].Name</MudText>
             </CardHeaderContent>
             <CardHeaderActions>
-                @if (isLoadingLogImage)
+                @if (isLoadingLogImage || survey.SelectedLogImage == "")
                 {
                     <MudIconButton Icon="@Icons.Material.Filled.Download" Color="Color.Default" Disabled=true />
                 }
@@ -185,6 +185,10 @@
                     {
                         <MudSkeleton SkeletonType="SkeletonType.Rectangle" Animation="Animation.Wave" Width="80%" Height="auto"
                             Style="aspect-ratio: 1 / 1.41421356;" />
+                    }
+                    else if (survey.SelectedLogImage == "")
+                    {
+                        <MudAlert Severity="Severity.Error">@Loc["LogImageError"]</MudAlert>
                     }
                     else
                     {
@@ -391,7 +395,7 @@
             }
             pool = await workersTask;
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex)
         {
             stopwatch.Stop();
             Snackbar.Add(ex.Message, Severity.Error);
@@ -420,10 +424,22 @@
             }
         }
 
-        await Task.WhenAll(Enumerable.Range(0, pool.Size).Select(_ => RecognizeImages()));
-        isCompleted = true;
+        try
+        {
+            await Task.WhenAll(Enumerable.Range(0, pool.Size).Select(_ => RecognizeImages()));
+            isCompleted = true;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+            return;
+        }
+        finally
+        {
+            // The buttons stay disabled while the stopwatch is running
+            stopwatch.Stop();
+        }
 
-        stopwatch.Stop();
         var elapsedTime = Convert.ToDouble(stopwatch.ElapsedMilliseconds) / 1000.0;
         Snackbar.Configuration.PositionClass = Defaults.Classes.Position.BottomLeft;
         Snackbar.Configuration.SnackbarVariant = Variant.Outlined;
@@ -432,6 +448,11 @@
             options.CloseAfterNavigation = true;
             options.Icon = Icons.Material.Outlined.TaskAlt;
         });
+
+        if (survey.FailedImageCount > 0)
+        {
+            Snackbar.Add($"{survey.FailedImageCount} {Loc["FailedImagesMessageSuffix"]}", Severity.Error);
+        }
     }
 
     private Task<WebWorkerPool> StartWorkers()
@@ -500,12 +521,7 @@
         if (logIndex < survey.ImageFiles.Count - 1)
         {
             logIndex++;
-            isLoadingLogImage = true;
-            await Task.Run(async () =>
-            {
-                await survey.Recognize(logIndex, await workersTask!, true);
-                isLoadingLogImage = false;
-            });
+            await LoadLogImage();
         }
     }
 
@@ -514,12 +530,25 @@
         if (logIndex > 0)
         {
             logIndex--;
-            isLoadingLogImage = true;
-            await Task.Run(async () =>
-            {
-                await survey.Recognize(logIndex, await workersTask!, true);
-                isLoadingLogImage = false;
-            });
+            await LoadLogImage();
+        }
+    }
+
+    private async Task LoadLogImage()
+    {
+        isLoadingLogImage = true;
+        try
+        {
+            await survey.LoadLogImage(logIndex, await workersTask!);
+        }
+        catch (Exception ex)
+        {
+            // The message of a JavaScript error is followed by its stack trace
+            Snackbar.Add(ex.Message.Split('\n')[0], Severity.Error);
+        }
+        finally
+        {
+            isLoadingLogImage = false;
         }
     }
 
