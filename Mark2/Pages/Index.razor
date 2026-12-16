@@ -136,11 +136,12 @@
             </div>
         }
     </MudCardActions>
-    @if (workers is { IsStarting: true })
+    @if (workers is { IsStarting: true } or { Size: > 0 })
     {
+        // Stays in the page after the startup is finished, so that the full ring is seen before it fades out (app.css)
         var workersMessage = $"{Loc["StartingWorkers"]} {workers.Size} / {workers.RequestedSize}";
-        <div id="workers-progress">
-            <MudTooltip Text="@workersMessage" Placement="Placement.Left">
+        <div id="workers-progress" class="@(workers.IsStarting ? null : "workers-ready")" @key="workers">
+            <MudTooltip Text="@workersMessage" Placement="Placement.Left" Disabled="!workers.IsStarting">
                 <MudProgressCircular Size="Size.Small" Color="Color.Primary" StrokeWidth="4"
                     Max="workers.RequestedSize" Value="workers.Size" aria-label="@workersMessage" />
             </MudTooltip>

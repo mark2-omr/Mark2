@@ -403,6 +403,13 @@ code {
     line-height: 0;
 }
 
+    /* The ring takes 300ms to fill up (MudBlazor), so show it full for a moment before it fades out */
+    #workers-progress.workers-ready {
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 300ms 800ms, visibility 0s 1100ms;
+    }
+
     /* The part of the ring that is not filled yet, with the same width as the stroke (4 of 44 units in 24px) */
     #workers-progress .mud-progress-circular::before {
         content: "";
