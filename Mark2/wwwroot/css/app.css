@@ -155,15 +155,14 @@ a, .btn-link {
     position: relative;
 }
 
-@media (prefers-color-scheme: dark) {
-    .boot-screen {
-        --boot-bg: #262624;
-        --boot-track: #3b3a37;
-        --boot-text: #f0eee6;
-        --boot-glow-a: rgba(217, 119, 87, 0.16);
-        --boot-glow-b: rgba(160, 157, 148, 0.08);
-        --boot-grid: rgba(160, 157, 148, 0.12);
-    }
+/* Set by ThemeSwitch.js from the selected mode or the one of the system. */
+.boot-dark .boot-screen {
+    --boot-bg: #262624;
+    --boot-track: #3b3a37;
+    --boot-text: #f0eee6;
+    --boot-glow-a: rgba(217, 119, 87, 0.16);
+    --boot-glow-b: rgba(160, 157, 148, 0.08);
+    --boot-grid: rgba(160, 157, 148, 0.12);
 }
 
 .boot-core {
