@@ -16,7 +16,7 @@
     <MudProgressCircular Color="Color.Secondary" Indeterminate="true" />
 </MudOverlay>
 
-<MudCard Style="margin-top: 2em;">
+<MudCard Style="margin-top: 2em; position: relative;">
     <MudCardHeader>
         <CardHeaderContent>
             <MudText Typo="Typo.h6">
@@ -128,27 +128,24 @@
             <MudFab HtmlTag="label" Color="Color.Default" StartIcon="@Icons.Material.Filled.PlayCircleFilled" Disabled=true
                 Label="@Loc["StartRecognition"]" />
         }
-        @if (workers != null)
+        @if (workers is { IsStarting: false, Size: 0 })
         {
-            <div id="workers-status" role="status" class="d-flex align-center" style="margin: 1em 0 0 0; gap: 0.5em;">
-                @if (workers.IsStarting)
-                {
-                    <MudProgressCircular Size="Size.Small" Color="Color.Primary" Indeterminate="true" />
-                    <MudText Typo="Typo.body2">@Loc["StartingWorkers"] @workers.Size / @workers.RequestedSize</MudText>
-                }
-                else if (workers.Size == 0)
-                {
-                    <MudIcon Icon="@Icons.Material.Filled.Error" Size="Size.Small" Color="Color.Error" />
-                    <MudText Typo="Typo.body2">@Loc["WorkersError"]</MudText>
-                }
-                else
-                {
-                    <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" Color="Color.Success" />
-                    <MudText Typo="Typo.body2">@Loc["WorkersReady"] @workers.Size / @workers.RequestedSize</MudText>
-                }
+            <div id="workers-error" role="status" class="d-flex align-center" style="margin: 1em 0 0 0; gap: 0.5em;">
+                <MudIcon Icon="@Icons.Material.Filled.Error" Size="Size.Small" Color="Color.Error" />
+                <MudText Typo="Typo.body2">@Loc["WorkersError"]</MudText>
             </div>
         }
     </MudCardActions>
+    @if (workers is { IsStarting: true })
+    {
+        var workersMessage = $"{Loc["StartingWorkers"]} {workers.Size} / {workers.RequestedSize}";
+        <div id="workers-progress">
+            <MudTooltip Text="@workersMessage" Placement="Placement.Left">
+                <MudProgressCircular Size="Size.Small" Color="Color.Primary" StrokeWidth="4"
+                    Max="workers.RequestedSize" Value="workers.Size" aria-label="@workersMessage" />
+            </MudTooltip>
+        </div>
+    }
 </MudCard>
 
 @if (stopwatch.IsRunning || isCompleted)
