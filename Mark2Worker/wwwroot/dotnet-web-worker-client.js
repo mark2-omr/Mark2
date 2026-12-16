@@ -13,10 +13,12 @@ class DotnetWebWorkerClient {
         this.#worker = worker;
     }
 
-    static create(initTimeoutMs, options = {}) {
+    static create(initTimeoutMs, options = {}, abortController = null) {
         const worker = new Worker('_content/Mark2Worker/dotnet-web-worker.js', { type: "module" });
 
         const initWorker = new Promise((resolve, reject) => {
+            abortController?.signal.addEventListener('abort', () =>
+                reject(new Error('Worker startup was canceled')));
             worker.addEventListener('error', (e) =>
                 reject(new Error(e.message || 'Worker encountered an error')));
             worker.addEventListener('message', function onMessage(e) {
@@ -98,8 +100,8 @@ class DotnetWebWorkerClient {
     }
 }
 
-export function create(initTimeoutMs, options) {
-    return DotnetWebWorkerClient.create(initTimeoutMs, options);
+export function create(initTimeoutMs, options, abortController) {
+    return DotnetWebWorkerClient.create(initTimeoutMs, options, abortController);
 }
 
 export function hardwareConcurrency() {
