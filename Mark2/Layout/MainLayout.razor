@@ -7,7 +7,7 @@
 @inject IJSRuntime JSRuntime
 @inject IStringLocalizer<Mark2.Pages.Index> Loc
 
-<MudThemeProvider @ref="themeProvider" Theme="theme" @bind-IsDarkMode="isDarkMode" />
+<MudThemeProvider Theme="theme" @bind-IsDarkMode="isDarkMode" ObserveSystemDarkModeChange="!isModeSelected" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
@@ -18,7 +18,7 @@
             OnClick="ToggleDrawer" />
         <MudText Typo="Typo.h5" Class="mt-1">Mark2</MudText>
         <MudSpacer />
-        <MudToggleGroup T="bool" Value="isDarkMode" ValueChanged="SetDarkModeAsync" Size="Size.Small" Outlined="false" CheckMark="false" Ripple="false"
+        <MudToggleGroup T="bool" Value="isDarkMode" ValueChanged="SelectDarkModeAsync" Size="Size.Small" Outlined="false" CheckMark="false" Ripple="false"
             Class="@(isDarkMode ? "theme-toggle theme-toggle-dark" : "theme-toggle")" SelectedClass="theme-toggle-selected">
             <MudToggleItem Value="false">
                 <MudTooltip Text="@Loc["LightMode"]">
@@ -54,7 +54,6 @@
 </MudLayout>
 
 @code {
-    private MudThemeProvider? themeProvider;
     // A light gray background in light mode, so that the white cards stand out.
     private readonly MudTheme theme = new()
     {
@@ -62,44 +61,55 @@
     };
     private bool drawerOpen;
     private bool isDarkMode;
+    // The mode follows the system until the user selects one.
+    private bool isModeSelected;
     private bool isSwitchingTheme;
+
+    protected override void OnInitialized()
+    {
+        // Called synchronously, so that the first render is already in the right mode.
+        var js = (IJSInProcessRuntime)JSRuntime;
+        try
+        {
+            var selectedDarkMode = js.Invoke<bool?>("getSelectedDarkMode");
+            isModeSelected = selectedDarkMode.HasValue;
+            isDarkMode = selectedDarkMode ?? js.Invoke<bool>("getSystemDarkMode");
+        }
+        catch (JSException)
+        {
+            // An older ThemeSwitch.js can still be in the HTTP cache. The app starts in light mode then.
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && themeProvider != null)
-        {
-            var isSystemDarkMode = await themeProvider.GetSystemDarkModeAsync();
-            if (isSystemDarkMode != isDarkMode)
-            {
-                await SetDarkModeAsync(isSystemDarkMode);
-                StateHasChanged();
-            }
-        }
-        else if (isSwitchingTheme)
+        if (isSwitchingTheme)
         {
             isSwitchingTheme = false;
-            await InvokeThemeTransitionsAsync("restoreThemeTransitions");
+            await InvokeThemeScriptAsync("restoreThemeTransitions");
         }
     }
 
     private void ToggleDrawer() => drawerOpen = !drawerOpen;
 
-    private async Task SetDarkModeAsync(bool value)
+    private async Task SelectDarkModeAsync(bool value)
     {
-        await InvokeThemeTransitionsAsync("suppressThemeTransitions");
+        await InvokeThemeScriptAsync("suppressThemeTransitions");
         isDarkMode = value;
+        isModeSelected = true;
         isSwitchingTheme = true;
+        await InvokeThemeScriptAsync("selectDarkMode", value);
     }
 
-    private async Task InvokeThemeTransitionsAsync(string identifier)
+    private async Task InvokeThemeScriptAsync(string identifier, params object?[] args)
     {
         try
         {
-            await JSRuntime.InvokeVoidAsync(identifier);
+            await JSRuntime.InvokeVoidAsync(identifier, args);
         }
         catch (JSException)
         {
-            // Without suppressing CSS transitions, the theme still switches but fades unevenly.
+            // Without the script, the theme still switches but fades unevenly and is not kept.
         }
     }
 }
