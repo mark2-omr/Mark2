@@ -153,9 +153,6 @@
   <data name="FailedImagesMessageSuffix" xml:space="preserve">
     <value>images could not be recognized.</value>
   </data>
-  <data name="GalleryRange" xml:space="preserve">
-    <value>{0}–{1} of {2} images</value>
-  </data>
   <data name="GitHubRepository" xml:space="preserve">
     <value>GitHub Repository</value>
   </data>

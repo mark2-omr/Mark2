@@ -153,9 +153,6 @@
   <data name="FailedImagesMessageSuffix" xml:space="preserve">
     <value>個の画像ファイルを認識できませんでした。</value>
   </data>
-  <data name="GalleryRange" xml:space="preserve">
-    <value>{0}–{1} / {2}枚</value>
-  </data>
   <data name="GitHubRepository" xml:space="preserve">
     <value>GitHubリポジトリ</value>
   </data>
