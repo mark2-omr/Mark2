@@ -17,6 +17,10 @@ using Spreadsheet = DocumentFormat.OpenXml.Spreadsheet;
 
 public class Survey
 {
+    // The first two headers of the result spreadsheet, which also tell it from a layout
+    private const string ResultNumberHeader = "No";
+    private const string ResultFileHeader = "File";
+
     public string? Title { get; set; }
     public List<RepositoryPayload> RepositoryPayloads { get; set; } = [];
 
@@ -49,13 +53,16 @@ public class Survey
         }
     }
 
+    // Pages is replaced only after the whole layout has been read and checked, so that the results of
+    // the previous layout can still be downloaded when the new one cannot be used
     public void SetupPositionsFromRepository(string? repositoryPayloadName)
     {
+        List<Page> pages = [];
         foreach (var payload in RepositoryPayloads)
         {
             if (payload.Name == repositoryPayloadName && payload.Values != null)
             {
-                Pages = [];
+                pages = [];
                 var row = payload.Values[0];
 
                 List<int> vs = [];
@@ -74,9 +81,9 @@ public class Survey
                 {
                     row = payload.Values[i];
                     int pageNumber = row[2].GetInt32();
-                    while (Pages.Count < pageNumber)
+                    while (pages.Count < pageNumber)
                     {
-                        Pages.Add(new Page());
+                        pages.Add(new Page());
                     }
 
                     Question question = new()
@@ -104,18 +111,27 @@ public class Survey
                         {
                         }
                     }
-                    Pages[pageNumber - 1].Questions.Add(question);
+                    AddQuestion(pages, pageNumber, question);
                 }
             }
         }
+
+        EnsureQuestions(pages);
+        Pages = pages;
     }
 
     public void SetupPositionsFromFile(MemoryStream ms)
     {
-        Pages = [];
+        List<Page> pages = [];
         using var workbook = new XLWorkbook(ms);
         var sheet = workbook.Worksheet(1);
         var row = sheet.Row(1);
+
+        // The answers in a result spreadsheet can be read as a layout, so it has to be rejected by its header
+        if (IsText(GetCell(row, 0), ResultNumberHeader) && IsText(GetCell(row, 1), ResultFileHeader))
+        {
+            throw new InvalidLayoutException("LayoutIsResultError");
+        }
 
         List<int> vs = [];
         for (int i = 1; i <= LastCellNum(row) / 4; i++)
@@ -138,9 +154,9 @@ public class Survey
             {
                 row = sheet.Row(i + 1);
                 pageNumber = NumericCellValue(GetCell(row, 2));
-                while (Pages.Count < pageNumber)
+                while (pages.Count < pageNumber)
                 {
-                    Pages.Add(new Page());
+                    pages.Add(new Page());
                 }
 
                 question = new()
@@ -173,7 +189,27 @@ public class Survey
                 {
                 }
             }
-            Pages[pageNumber - 1].Questions.Add(question);
+            AddQuestion(pages, pageNumber, question);
+        }
+
+        EnsureQuestions(pages);
+        Pages = pages;
+    }
+
+    private static void AddQuestion(List<Page> pages, int pageNumber, Question question)
+    {
+        if (pageNumber < 1)
+        {
+            throw new InvalidLayoutException("LayoutPageNumberError");
+        }
+        pages[pageNumber - 1].Questions.Add(question);
+    }
+
+    private static void EnsureQuestions(List<Page> pages)
+    {
+        if (!pages.Any(page => page.Questions.Count > 0))
+        {
+            throw new InvalidLayoutException("LayoutNoQuestionsError");
         }
     }
 
@@ -185,9 +221,14 @@ public class Survey
 
     private static int LastRowNum(IXLWorksheet sheet) => (sheet.LastRowUsed()?.RowNumber() ?? 0) - 1;
 
+    // Formulas are not calculated; the value saved in the file is used
+    private static XLCellValue RawValue(IXLCell cell) => cell.HasFormula ? cell.CachedValue : cell.Value;
+
+    private static bool IsText(IXLCell cell, string text) => RawValue(cell) is { IsText: true } value && value.GetText() == text;
+
     private static XLCellValue CellValue(IXLCell cell)
     {
-        var value = cell.HasFormula ? cell.CachedValue : cell.Value;
+        var value = RawValue(cell);
         if (value.IsBlank)
         {
             throw new InvalidOperationException($"Cell {cell.Address} is empty.");
@@ -262,8 +303,8 @@ public class Survey
 
         // first header
         var row = sheet.Row(1);
-        GetCell(row, 0).Value = "No";
-        GetCell(row, 1).Value = "File";
+        GetCell(row, 0).Value = ResultNumberHeader;
+        GetCell(row, 1).Value = ResultFileHeader;
         int questionIndex = 0;
         foreach (var page in Pages)
         {

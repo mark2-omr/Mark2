@@ -147,6 +147,18 @@
   <data name="GitHubRepository" xml:space="preserve">
     <value>GitHub Repository</value>
   </data>
+  <data name="LayoutIsResultError" xml:space="preserve">
+    <value>This is a result file, not a layout file.</value>
+  </data>
+  <data name="LayoutLoadingError" xml:space="preserve">
+    <value>The layout could not be loaded.</value>
+  </data>
+  <data name="LayoutNoQuestionsError" xml:space="preserve">
+    <value>The layout has no questions.</value>
+  </data>
+  <data name="LayoutPageNumberError" xml:space="preserve">
+    <value>The layout has a page number less than 1.</value>
+  </data>
   <data name="LightMode" xml:space="preserve">
     <value>Light mode</value>
   </data>

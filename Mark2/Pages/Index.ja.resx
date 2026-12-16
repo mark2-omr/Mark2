@@ -147,6 +147,18 @@
   <data name="GitHubRepository" xml:space="preserve">
     <value>GitHubリポジトリ</value>
   </data>
+  <data name="LayoutIsResultError" xml:space="preserve">
+    <value>座標ファイルではなく、認識結果のファイルです。</value>
+  </data>
+  <data name="LayoutLoadingError" xml:space="preserve">
+    <value>座標データを読み込めませんでした。</value>
+  </data>
+  <data name="LayoutNoQuestionsError" xml:space="preserve">
+    <value>座標データに設問がありません。</value>
+  </data>
+  <data name="LayoutPageNumberError" xml:space="preserve">
+    <value>座標データに1より小さいページ番号があります。</value>
+  </data>
   <data name="LightMode" xml:space="preserve">
     <value>ライトモード</value>
   </data>
