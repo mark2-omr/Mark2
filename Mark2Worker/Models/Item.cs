@@ -158,61 +158,19 @@ public class Item : IDisposable
         return square;
     }
 
-    public int[] BiLenearInterpoltation(int xp, int yp)
+    // Converts a position on the layout to a position on the image, from the centers of the four squares.
+    // The centers form a rectangle on the layout, so the position between them (u, v) is calculated for each axis.
+    public int[] BilinearInterpolation(int xp, int yp)
     {
         double w = 595.0;
         double h = 842.0;
-        double xp1 = w * (0.14 + 0.015);
-        double yp1 = h * (0.03 + 0.01);
-        double xp2 = w * (0.83 + 0.015);
-        double yp2 = h * (0.03 + 0.01);
-        double xp3 = w * (0.83 + 0.015);
-        double yp3 = h * (0.95 + 0.01);
-        double xp4 = w * (0.14 + 0.015);
-        double yp4 = h * (0.95 + 0.01);
-        double u = 0.5;
-        double v = 0.5;
+        double left = w * (0.14 + 0.015);
+        double top = h * (0.03 + 0.01);
+        double right = w * (0.83 + 0.015);
+        double bottom = h * (0.95 + 0.01);
 
-        int maxIteration = 100;
-        double er = 1.0e+6;
-        double erMax = 1.0e-10;
-        int iteration = 0;
-
-        while (true)
-        {
-            var ex = xp1 - xp + (xp2 - xp1) * u + (xp4 - xp1) * v + (xp1 - xp2 + xp3 - xp4) * u * v;
-            var ex2 = ex * ex * 0.5;
-            var ey = yp1 - yp + (yp2 - yp1) * u + (yp4 - yp1) * v + (yp1 - yp2 + yp3 - yp4) * u * v;
-            var ey2 = ey * ey * 0.5;
-
-            var exu = ex * ((xp2 - xp1) + (xp1 - xp2 + xp3 - xp4) * v);
-            var exv = ex * ((xp4 - xp1) + (xp1 - xp2 + xp3 - xp4) * u);
-            var eyu = ey * ((yp2 - yp1) + (yp1 - yp2 + yp3 - yp4) * v);
-            var eyv = ey * ((yp4 - yp1) + (yp1 - yp2 + yp3 - yp4) * u);
-
-            var d = exu * eyv - exv * eyu;
-
-            if (Math.Abs(d) < 1.0e-6)
-            {
-                u = new Random().NextDouble();
-                v = new Random().NextDouble();
-                continue;
-            }
-
-            var du = (eyv * ex2 - exv * ey2) / d;
-            var dv = (-eyu * ex2 + exu * ey2) / d;
-
-            u -= du;
-            v -= dv;
-
-            er = du * du + dv * dv;
-            iteration++;
-
-            if (!(er > erMax && iteration < maxIteration))
-            {
-                break;
-            }
-        }
+        double u = (xp - left) / (right - left);
+        double v = (yp - top) / (bottom - top);
 
         var xq = Squares[0].CenterX + (Squares[1].CenterX - Squares[0].CenterX) * u + (Squares[3].CenterX - Squares[0].CenterX) * v
             + (Squares[0].CenterX - Squares[1].CenterX + Squares[2].CenterX - Squares[3].CenterX) * u * v;
@@ -254,8 +212,8 @@ public class Item : IDisposable
             {
                 foreach (var area in question.Areas)
                 {
-                    var topLeft = BiLenearInterpoltation(area.X, area.Y);
-                    var bottomRight = BiLenearInterpoltation(area.X + area.Width, area.Y + area.Height);
+                    var topLeft = BilinearInterpolation(area.X, area.Y);
+                    var bottomRight = BilinearInterpolation(area.X + area.Width, area.Y + area.Height);
 
                     int count = 0;
                     for (int i = topLeft[0]; i < bottomRight[0]; i++)
@@ -284,8 +242,8 @@ public class Item : IDisposable
             else if (question.Type == 2)
             {
                 var area = question.Areas[0];
-                var topLeft = BiLenearInterpoltation(area.X, area.Y);
-                var bottomRight = BiLenearInterpoltation(area.X + area.Width, area.Y + area.Height);
+                var topLeft = BilinearInterpolation(area.X, area.Y);
+                var bottomRight = BilinearInterpolation(area.X + area.Width, area.Y + area.Height);
 
                 // Blank boxes have no answer and uncertain digits have two, like marks in mark questions
                 _answers = DigitReader.Read(Brightness(topLeft, bottomRight),
