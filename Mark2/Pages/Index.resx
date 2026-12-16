@@ -201,4 +201,10 @@
   <data name="UpdateNow" xml:space="preserve">
     <value>Update now</value>
   </data>
+  <data name="WorkersError" xml:space="preserve">
+    <value>The workers could not be started. Start the recognition to try again.</value>
+  </data>
+  <data name="WorkersReady" xml:space="preserve">
+    <value>Workers ready:</value>
+  </data>
 </root>

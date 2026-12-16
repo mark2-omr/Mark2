@@ -6,7 +6,7 @@ Guidance for coding agents working in this repository.
 
 Mark2 is a mark recognition (OMR) web app. It is a Blazor WebAssembly app (`Mark2/Mark2.csproj`) that runs entirely in the browser and is deployed to GitHub Pages. Users load a layout (from a file or from `https://repository.mark2.org/<surveyId>.json`) and scanned images, run recognition, and download the results as a spreadsheet.
 
-Image recognition runs in a pool of Web Workers (`Mark2Worker/Mark2Worker.csproj`, from the `blazorwebworker` template), one less than the logical processors by default (Parallelism in the advanced settings), each starting its own .NET runtime off the UI thread. Starting the runtimes takes several seconds, so `Pages/Index.razor` starts the pool in the background when the page opens (and again on Start when the parallelism has changed or the start failed), and shows "Starting workers..." while Start waits for it. Images are recognized in parallel. This is experimental (branch `experiment/web-worker`).
+Image recognition runs in a pool of Web Workers (`Mark2Worker/Mark2Worker.csproj`, from the `blazorwebworker` template), one less than the logical processors by default (Parallelism in the advanced settings), each starting its own .NET runtime off the UI thread. Starting the runtimes takes several seconds, so `Pages/Index.razor` starts the pool in the background when the page opens (and again when the parallelism is changed, or on Start when no worker could start). The recognition can start as soon as the first worker is ready, and the others join it as they become ready. The number of workers that are ready is shown below the Start button. Images are recognized in parallel. This is experimental (branch `experiment/web-worker`).
 
 ## Tech stack
 
@@ -30,7 +30,7 @@ The repository is managed by the `Mark2.slnx` solution at the root. Each project
 | `Mark2Worker/Models/Item.cs` | Per-image processing: square detection, interpolation, mark / digit recognition, log images |
 | `Mark2Worker/Digits/` | Handwritten digit recognition: `DigitReader.cs` finds the digit in an answer box (removes the frame, detects blank boxes), `DigitClassifier.cs` runs the model, and `README.md` describes the model and its license |
 | `Mark2Worker/Models/*.cs` | Layout data model (`Page`, `Question`, `Area`, `Square`), `RecognitionResult`, and the JSON context for them |
-| `Mark2Worker/WebWorkerPool.cs` | Pool of workers that runs calls in parallel on idle workers. Starts the first worker alone, retries a worker that fails to start, and leaves out the ones that still fail |
+| `Mark2Worker/WebWorkerPool.cs` | Pool of workers that runs calls in parallel on idle workers. Starts the first worker alone and the others two at a time in the background, retries a worker that fails to start, and leaves out the ones that still fail |
 | `Mark2Worker/WebWorkerClient.cs`, `Mark2Worker/wwwroot/` | Worker startup and messaging (template code) |
 | `Program.cs` | Host setup (localization, MudBlazor services) |
 | `Pages/Index.razor` | The main (and only) page: UI and workflow |

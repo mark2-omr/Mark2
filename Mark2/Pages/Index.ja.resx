@@ -201,4 +201,10 @@
   <data name="UpdateNow" xml:space="preserve">
     <value>今すぐ更新</value>
   </data>
+  <data name="WorkersError" xml:space="preserve">
+    <value>ワーカーを起動できませんでした。マーク認識を開始すると、もう一度起動します。</value>
+  </data>
+  <data name="WorkersReady" xml:space="preserve">
+    <value>ワーカーの準備完了:</value>
+  </data>
 </root>

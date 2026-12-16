@@ -4,20 +4,42 @@ namespace Mark2Worker;
 
 // Runs [JSExport] methods on several web workers in parallel.
 // Each call takes an idle worker, and waits for one when all of them are busy.
+// The workers start in the background, and calls can be made as soon as the first one has started.
 public sealed class WebWorkerPool : IAsyncDisposable
 {
-    // Blazor WebAssembly runs .NET on a single thread, so the queue needs no lock
-    private readonly IReadOnlyList<WebWorkerClient> workers;
-    private readonly Queue<WebWorkerClient> idleWorkers;
-    private readonly SemaphoreSlim available;
+    // The number of workers that start at the same time after the first one
+    private const int StartupParallelism = 2;
 
+    // Blazor WebAssembly runs .NET on a single thread, so the collections need no lock
+    private readonly IJSRuntime jsRuntime;
+    private readonly Action? statusChanged;
+    private readonly List<WebWorkerClient> workers = [];
+    private readonly Queue<WebWorkerClient> idleWorkers = new();
+    private readonly SemaphoreSlim available = new(0);
+    private readonly CancellationTokenSource disposed = new();
+    private readonly TaskCompletionSource firstWorkerStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private IJSObjectReference? abortController;
+
+    // The number of workers that have started. It may stay below RequestedSize when some of them fail to start.
     public int Size => workers.Count;
+    public int RequestedSize { get; }
 
-    private WebWorkerPool(IReadOnlyList<WebWorkerClient> workers)
+    // Whether workers are still being added
+    public bool IsStarting { get; private set; } = true;
+
+    // Completes when calls can be made, and fails when no worker can start
+    public Task FirstWorkerStarted => firstWorkerStarted.Task;
+
+    // Each worker starts its own .NET runtime, which takes time and memory.
+    // statusChanged is called when Size or IsStarting has changed.
+    public WebWorkerPool(IJSRuntime jsRuntime, int size, Action? statusChanged = null)
     {
-        this.workers = workers;
-        idleWorkers = new(workers);
-        available = new(workers.Count, workers.Count);
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+
+        this.jsRuntime = jsRuntime;
+        this.statusChanged = statusChanged;
+        RequestedSize = size;
+        _ = StartWorkersAsync();
     }
 
     // The number of logical processors of the device (navigator.hardwareConcurrency)
@@ -35,77 +57,102 @@ public sealed class WebWorkerPool : IAsyncDisposable
         }
     }
 
-    // Each worker starts its own .NET runtime, which takes time and memory.
-    // The pool may have fewer workers than the size when some of them fail to start.
-    public static async Task<WebWorkerPool> CreateAsync(IJSRuntime jsRuntime, int size, CancellationToken cancellationToken = default)
+    private async Task StartWorkersAsync()
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
-
-        // The first worker starts alone, so that the runtime files are in the cache before the
-        // others download them all at once. When it cannot start, the others would fail the same way.
-        var first = await CreateWorkerAsync(jsRuntime, cancellationToken);
-
-        // Each of the others downloads dotnet.native.wasm (tens of MB with AOT) at the same time,
-        // which can fail with "Failed to fetch" on devices with many processors. Leave out the
-        // workers that still fail after retrying instead of failing the whole pool.
-        var tasks = Enumerable.Range(1, size - 1)
-            .Select(_ => TryCreateWorkerAsync(jsRuntime, cancellationToken))
-            .ToList();
-
         try
         {
-            await Task.WhenAll(tasks);
-        }
-        catch
-        {
-            // Do not leave the workers that started running in the background
-            foreach (var worker in tasks.Where(t => t.IsCompletedSuccessfully).Select(t => t.Result).Prepend(first))
-            {
-                if (worker != null)
-                {
-                    await worker.DisposeAsync();
-                }
-            }
-            throw;
-        }
+            abortController = await jsRuntime.InvokeConstructorAsync("AbortController");
 
-        return new WebWorkerPool([first, .. tasks.Select(t => t.Result).OfType<WebWorkerClient>()]);
+            // The first worker starts alone, so that the runtime files are in the cache before the
+            // others need them. When it cannot start, the others would fail the same way.
+            await AddWorkerAsync(await CreateWorkerAsync());
+        }
+        catch (Exception ex)
+        {
+            IsStarting = false;
+            firstWorkerStarted.SetException(ex);
+            statusChanged?.Invoke();
+            return;
+        }
+        firstWorkerStarted.SetResult();
+
+        // When the browser does not keep dotnet.native.wasm (tens of MB with AOT) in its cache, each of
+        // the others downloads it again. Only a few start at the same time, so that they do not share a
+        // slow connection until all of them time out.
+        int remaining = RequestedSize - 1;
+        async Task StartRemainingWorkers()
+        {
+            while (remaining > 0 && !disposed.IsCancellationRequested)
+            {
+                remaining--;
+                await TryAddWorkerAsync();
+            }
+        }
+        await Task.WhenAll(Enumerable.Range(0, StartupParallelism).Select(_ => StartRemainingWorkers()));
+
+        IsStarting = false;
+        statusChanged?.Invoke();
     }
 
-    private static async Task<WebWorkerClient?> TryCreateWorkerAsync(IJSRuntime jsRuntime, CancellationToken cancellationToken)
+    // Leaves out a worker that still fails after retrying, instead of failing the whole pool
+    private async Task TryAddWorkerAsync()
     {
         try
         {
-            return await CreateWorkerAsync(jsRuntime, cancellationToken);
+            await AddWorkerAsync(await CreateWorkerAsync());
+        }
+        catch (OperationCanceledException)
+        {
+            // The pool was disposed
         }
         catch (InvalidOperationException ex)
         {
-            Console.WriteLine($"A worker failed to start and is left out of the pool: {ex.Message}");
-            return null;
+            if (!disposed.IsCancellationRequested)
+            {
+                Console.WriteLine($"A worker failed to start and is left out of the pool: {ex.Message}");
+            }
         }
+    }
+
+    private async Task AddWorkerAsync(WebWorkerClient worker)
+    {
+        // Do not leave a worker running when the pool was disposed while it was starting
+        if (disposed.IsCancellationRequested)
+        {
+            await worker.DisposeAsync();
+            throw new OperationCanceledException(disposed.Token);
+        }
+
+        workers.Add(worker);
+        idleWorkers.Enqueue(worker);
+        available.Release();
+        statusChanged?.Invoke();
     }
 
     // The runtime retries a failed download only within about 100 ms, so retry the whole startup
     // after waiting long enough for a temporary network error or lack of resources to go away
-    private static async Task<WebWorkerClient> CreateWorkerAsync(IJSRuntime jsRuntime, CancellationToken cancellationToken)
+    private async Task<WebWorkerClient> CreateWorkerAsync()
     {
         const int maxAttempts = 3;
         for (int attempt = 1; ; attempt++)
         {
+            disposed.Token.ThrowIfCancellationRequested();
             try
             {
-                return await WebWorkerClient.CreateAsync(jsRuntime, cancellationToken: cancellationToken);
+                return await WebWorkerClient.CreateAsync(jsRuntime, abortController: abortController);
             }
             catch (InvalidOperationException) when (attempt < maxAttempts)
             {
-                await Task.Delay(TimeSpan.FromSeconds(attempt), cancellationToken);
+                await Task.Delay(TimeSpan.FromSeconds(attempt), disposed.Token);
             }
         }
     }
 
     public async Task<TResult> InvokeAsync<TResult>(string method, object[] args, CancellationToken cancellationToken = default)
     {
-        await available.WaitAsync(cancellationToken);
+        // No worker becomes available after the pool is disposed
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, disposed.Token);
+        await available.WaitAsync(waiting.Token);
         var worker = idleWorkers.Dequeue();
         try
         {
@@ -120,10 +167,25 @@ public sealed class WebWorkerPool : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        disposed.Cancel();
+
+        // Stop the workers that are still starting
+        if (abortController != null)
+        {
+            try
+            {
+                await abortController.InvokeVoidAsync("abort");
+            }
+            catch (JSDisconnectedException)
+            {
+                // JS interop disconnected, the workers are already gone
+            }
+            await abortController.DisposeAsync();
+        }
+
         foreach (var worker in workers)
         {
             await worker.DisposeAsync();
         }
-        available.Dispose();
     }
 }

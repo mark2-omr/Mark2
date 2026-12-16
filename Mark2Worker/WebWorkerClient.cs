@@ -7,7 +7,8 @@ public sealed class WebWorkerClient(IJSObjectReference worker) : IAsyncDisposabl
     private const int DefaultTimeoutMs = 60000;
     private static readonly string DefaultAssemblyName = typeof(WebWorkerClient).Assembly.GetName().Name!;
 
-    public static async Task<WebWorkerClient> CreateAsync(IJSRuntime jsRuntime, int timeoutMs = DefaultTimeoutMs, string? assemblyName = null, CancellationToken cancellationToken = default)
+    // Aborting abortController (a JavaScript AbortController) stops a worker that is still starting.
+    public static async Task<WebWorkerClient> CreateAsync(IJSRuntime jsRuntime, int timeoutMs = DefaultTimeoutMs, string? assemblyName = null, IJSObjectReference? abortController = null, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -16,7 +17,7 @@ public sealed class WebWorkerClient(IJSObjectReference worker) : IAsyncDisposabl
 
             var resolvedName = assemblyName ?? DefaultAssemblyName;
             var options = new { assemblyName = resolvedName };
-            var workerRef = await module.InvokeAsync<IJSObjectReference>("create", cancellationToken, timeoutMs, options);
+            var workerRef = await module.InvokeAsync<IJSObjectReference>("create", cancellationToken, timeoutMs, options, abortController);
 
             return new WebWorkerClient(workerRef);
         }
