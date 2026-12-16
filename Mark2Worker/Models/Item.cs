@@ -48,110 +48,81 @@ public class Item : IDisposable
         return squares;
     }
 
+    // Finds the largest area of connected dark pixels in the region, which is the square in the corner of the page
     Square DetectSquare(int[] topLeft, int[] size)
     {
-        int[,] pixels = new int[size[0], size[1]];
-
-        var index = 1;
+        var isDark = new bool[size[0], size[1]];
         for (var i = 0; i < size[0]; i++)
         {
             for (var j = 0; j < size[1]; j++)
             {
-                if (Image[i + topLeft[0], j + topLeft[1]].R < 128)
-                {
-                    pixels[i, j] = index;
-                    index++;
-                }
-                else
-                {
-                    pixels[i, j] = 0;
-                }
+                isDark[i, j] = Image[i + topLeft[0], j + topLeft[1]].R < 128;
             }
         }
 
-        var previousPattern = pixels.ToString();
-        while (true)
+        Square? square = null;
+        var largestCount = 0;
+        var stack = new Stack<(int X, int Y)>();
+        for (var i = 0; i < size[0]; i++)
         {
-            for (var i = 1; i < size[0] - 1; i++)
+            for (var j = 0; j < size[1]; j++)
             {
-                for (var j = 1; j < size[1] - 1; j++)
+                if (!isDark[i, j])
                 {
-                    for (var dx = -1; dx < 2; dx++)
+                    continue;
+                }
+
+                // Follow the dark pixels connected to this one in 8 directions.
+                // They are cleared when found, so that each pixel belongs to one area and is visited once.
+                var count = 0;
+                long sumX = 0;
+                long sumY = 0;
+                var (minX, maxX, minY, maxY) = (i, i, j, j);
+                isDark[i, j] = false;
+                stack.Push((i, j));
+                while (stack.TryPop(out var pixel))
+                {
+                    count++;
+                    sumX += pixel.X;
+                    sumY += pixel.Y;
+                    minX = Math.Min(minX, pixel.X);
+                    maxX = Math.Max(maxX, pixel.X);
+                    minY = Math.Min(minY, pixel.Y);
+                    maxY = Math.Max(maxY, pixel.Y);
+
+                    for (var x = Math.Max(pixel.X - 1, 0); x <= Math.Min(pixel.X + 1, size[0] - 1); x++)
                     {
-                        for (var dy = -1; dy < 2; dy++)
+                        for (var y = Math.Max(pixel.Y - 1, 0); y <= Math.Min(pixel.Y + 1, size[1] - 1); y++)
                         {
-                            if (dx == 0 && dy == 0)
+                            if (isDark[x, y])
                             {
-                                continue;
-                            }
-                            else if (pixels[i, j] == 0 || pixels[i + dx, j + dy] == 0)
-                            {
-                                continue;
-                            }
-                            else if (pixels[i, j] < pixels[i + dx, j + dy])
-                            {
-                                pixels[i + dx, j + dy] = pixels[i, j];
-                            }
-                            else if (pixels[i, j] > pixels[i + dx, j + dy])
-                            {
-                                pixels[i, j] = pixels[i + dx, j + dy];
+                                isDark[x, y] = false;
+                                stack.Push((x, y));
                             }
                         }
                     }
                 }
-            }
 
-            if (previousPattern == pixels.ToString())
-            {
-                break;
-            }
-            else
-            {
-                previousPattern = pixels.ToString();
-            }
-        }
-
-        Dictionary<int, int> frequency = [];
-        for (var i = 0; i < size[0]; i++)
-        {
-            for (var j = 0; j < size[1]; j++)
-            {
-                var value = pixels[i, j];
-                if (value > 0 && frequency.ContainsKey(value))
+                if (count > largestCount)
                 {
-                    frequency[value]++;
-                }
-                else if (value > 0)
-                {
-                    frequency[value] = 1;
-                }
-            }
-        }
-        var mostFrequent = frequency.OrderByDescending(v => v.Value).First().Key;
-
-        List<int> xs = [];
-        List<int> ys = [];
-        for (var i = 0; i < size[0]; i++)
-        {
-            for (var j = 0; j < size[1]; j++)
-            {
-                if (pixels[i, j] == mostFrequent)
-                {
-                    xs.Add(i);
-                    ys.Add(j);
+                    largestCount = count;
+                    square = new Square()
+                    {
+                        X = topLeft[0] + minX,
+                        Y = topLeft[1] + minY,
+                        Width = maxX - minX,
+                        Height = maxY - minY,
+                        CenterX = topLeft[0] + (int)(sumX / count),
+                        CenterY = topLeft[1] + (int)(sumY / count)
+                    };
                 }
             }
         }
 
-        var square = new Square()
+        if (square == null)
         {
-            X = topLeft[0] + xs.Min(),
-            Y = topLeft[1] + ys.Min(),
-            Width = xs.Max() - xs.Min(),
-            Height = ys.Max() - ys.Min(),
-            CenterX = topLeft[0] + (int)xs.Average(),
-            CenterY = topLeft[1] + (int)ys.Average()
-        };
+            throw new InvalidOperationException("No square was found in the corner of the page.");
+        }
 
         FillRect(square.X, square.Y, square.Width, square.Height, Color.ParseHex("#FF0000FF").ToPixel<Rgba32>(), 0.8f);
 
