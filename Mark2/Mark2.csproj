@@ -7,6 +7,9 @@
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
     <StaticWebAssetSpaFallbackEnabled>true</StaticWebAssetSpaFallbackEnabled>
     <ServiceWorkerAssetsManifest>service-worker-assets.js</ServiceWorkerAssetsManifest>
+    <!-- The workers start the runtime without the Brotli loader, so the page has to load the same .wasm files.
+         Otherwise the service worker only keeps the .br files, and the workers cannot start offline or after an update. -->
+    <GHPagesInjectBrotliLoader>false</GHPagesInjectBrotliLoader>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
