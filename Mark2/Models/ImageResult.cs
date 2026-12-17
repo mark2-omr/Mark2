@@ -24,6 +24,9 @@ public class ImageResult
     // Whether the image could not be recognized (all its answers are the error answer)
     public bool IsError { get; }
 
+    // The file name of the log image, the same when it is saved alone and with all the others
+    public string LogImageFileName => $"Mark2-Log-{Path.GetFileNameWithoutExtension(File.Name)}.png";
+
     // The answers to check, which have the same colors in the result spreadsheet
     public List<QuestionAnswers> MultipleAnswers { get; } = [];
     public List<QuestionAnswers> BlankAnswers { get; } = [];

@@ -232,8 +232,7 @@
     {
         try
         {
-            await JSRuntime.InvokeVoidAsync("FileSaveAs",
-                $"Mark2-Log-{Path.GetFileNameWithoutExtension(Result.File.Name)}.png", "image/png", logImage);
+            await JSRuntime.InvokeVoidAsync("FileSaveAs", Result.LogImageFileName, "image/png", logImage);
         }
         catch (JSException ex)
         {

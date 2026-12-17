@@ -147,6 +147,9 @@
   <data name="DownloadLogImage" xml:space="preserve">
     <value>ログ画像をダウンロード</value>
   </data>
+  <data name="DownloadLogImages" xml:space="preserve">
+    <value>ログ画像をまとめてダウンロード</value>
+  </data>
   <data name="ElapsedTime" xml:space="preserve">
     <value>処理時間</value>
   </data>
@@ -185,6 +188,9 @@
   </data>
   <data name="LogImageError" xml:space="preserve">
     <value>ログ画像を作成できませんでした。</value>
+  </data>
+  <data name="LogImagesFailedSuffix" xml:space="preserve">
+    <value>個のログ画像を作成できませんでした。</value>
   </data>
   <data name="MarkRecognition" xml:space="preserve">
     <value>マーク認識</value>

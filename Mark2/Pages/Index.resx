@@ -147,6 +147,9 @@
   <data name="DownloadLogImage" xml:space="preserve">
     <value>Download the log image</value>
   </data>
+  <data name="DownloadLogImages" xml:space="preserve">
+    <value>Download Log Images</value>
+  </data>
   <data name="ElapsedTime" xml:space="preserve">
     <value>Elapsed Time</value>
   </data>
@@ -185,6 +188,9 @@
   </data>
   <data name="LogImageError" xml:space="preserve">
     <value>The log image could not be created.</value>
+  </data>
+  <data name="LogImagesFailedSuffix" xml:space="preserve">
+    <value>log images could not be created.</value>
   </data>
   <data name="MarkRecognition" xml:space="preserve">
     <value>Mark Recognition</value>

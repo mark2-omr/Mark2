@@ -8,6 +8,7 @@ using NaturalSort.Extension;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -269,6 +270,70 @@ public class Survey
     // so that an error here does not replace them.
     public async Task<string?> CreateLogImage(ImageResult result, WebWorkerPool workers) =>
         (await RecognizeImage(result.File, result.Page, workers, true)).LogImage;
+
+    // Creates the log images of all the results in parallel and writes them to a ZIP file. Returns the number
+    // of images whose log image could not be created, which are left out. An error of the stream is thrown.
+    public async Task<int> SaveLogImages(Stream stream, WebWorkerPool workers, Action imageCompleted)
+    {
+        var results = Results;
+        var names = UniqueNames(results.Select(result => result.LogImageFileName));
+        int failed = 0;
+
+        using ZipArchive zip = new(stream, ZipArchiveMode.Create, leaveOpen: true);
+
+        // Each log image is written as soon as it is created, so that only as many as the workers are in memory
+        int next = 0;
+        async Task SaveImages()
+        {
+            while (next < results.Length)
+            {
+                int i = next++;
+                string? logImage = null;
+                try
+                {
+                    logImage = await CreateLogImage(results[i], workers);
+                }
+                catch (Exception ex)
+                {
+                    // The file could not be read, or the worker failed or timed out: go on with the other images
+                    Console.WriteLine($"{results[i].File.Name}: {ex.Message}");
+                }
+
+                if (logImage == null)
+                {
+                    failed++;
+                }
+                else
+                {
+                    // PNG is already compressed
+                    using var entry = zip.CreateEntry(names[i], CompressionLevel.NoCompression).Open();
+                    entry.Write(Convert.FromBase64String(logImage));
+                }
+                imageCompleted();
+            }
+        }
+        await Task.WhenAll(Enumerable.Range(0, workers.RequestedSize).Select(_ => SaveImages()));
+
+        return failed;
+    }
+
+    // Adds -2, -3, ... before the extension of the names that are already used, which are the same on
+    // Windows and macOS when only the case differs. Images such as a.png and a.jpg have the same log image name.
+    private static List<string> UniqueNames(IEnumerable<string> names)
+    {
+        HashSet<string> used = new(StringComparer.OrdinalIgnoreCase);
+        List<string> uniqueNames = [];
+        foreach (var name in names)
+        {
+            var unique = name;
+            for (int n = 2; !used.Add(unique); n++)
+            {
+                unique = $"{Path.GetFileNameWithoutExtension(name)}-{n}{Path.GetExtension(name)}";
+            }
+            uniqueNames.Add(unique);
+        }
+        return uniqueNames;
+    }
 
     // The image is recognized in the Web Worker so that the UI thread stays responsive
     private async Task<RecognitionResult> RecognizeImage(IBrowserFile file, Page page, WebWorkerPool workers, bool withLogImage)
