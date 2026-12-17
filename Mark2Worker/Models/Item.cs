@@ -242,7 +242,7 @@ public class Item : IDisposable
         foreach (var (question, qid) in Page.Questions.Select((question, qid) => (question, qid)))
         {
             List<int> _answers = [];
-            if (question.Type == 1)
+            if (question.Type == QuestionType.Mark)
             {
                 foreach (var area in question.Areas)
                 {
@@ -273,7 +273,7 @@ public class Item : IDisposable
                     }
                 }
             }
-            else if (question.Type == 2)
+            else if (question.Type == QuestionType.Digit)
             {
                 var area = question.Areas[0];
                 var topLeft = BilinearInterpolation(area.X, area.Y);
@@ -291,9 +291,6 @@ public class Item : IDisposable
                 };
                 FillRect(topLeft[0], topLeft[1], bottomRight[0] - topLeft[0], bottomRight[1] - topLeft[1],
                     Color.ParseHex(color).ToPixel<Rgba32>(), 0.4f);
-            }
-            else if (question.Type == 3)
-            {
             }
 
             Answers.Add(_answers);

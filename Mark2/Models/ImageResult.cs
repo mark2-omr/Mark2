@@ -48,9 +48,8 @@ public class ImageResult
             {
                 MultipleAnswers.Add(answers);
             }
-            else if (answers.Answers.Count == 0 && question.Type is 1 or 2)
+            else if (answers.Answers.Count == 0 && question.IsRecognized)
             {
-                // The other types are not recognized, so they never have an answer
                 BlankAnswers.Add(answers);
             }
         }

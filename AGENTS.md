@@ -64,7 +64,7 @@ Release builds use AOT compilation and are slow; prefer Debug builds while itera
 - Use ImageSharp 4 APIs (e.g. `Color.ParseHex(...).ToPixel<Rgba32>()`; `Rgba32.ParseHex` no longer exists). Encode debug log images as RGB PNG so overlays keep their color on grayscale scans.
 - ImageSharp 4 needs a Six Labors license key at build time: the `SixLaborsLicenseKey` environment variable (CI uses the `SIXLABORS_LICENSE_KEY` secret) or a local `sixlabors.lic` at the repository root (`Directory.Build.props` passes it to every project as `SixLaborsLicenseFile`). Never commit the key or `sixlabors.lic`.
 - Only strings, primitives and `byte[]` cross the worker boundary. Pass models as JSON with the source-generated `WorkerJsonContext`, and keep image processing (ImageSharp) in `Mark2Worker`. JS functions of the main thread are not available in the worker.
-- The answer of a question is a list of values. Both mark (type 1) and digit (type 2) questions use no values for a blank answer (gold in the spreadsheet) and several values for one to check (coral): all the marks found, or the two most probable digits. `-999;-999` is an image that failed.
+- The answer of a question is a list of values. Both mark (type 1) and digit (type 2) questions use no values for a blank answer (gold in the spreadsheet) and several values for one to check (coral): all the marks found, or the two most probable digits. `-999;-999` is an image that failed. Questions of other types are not recognized (`Question.IsRecognized`): they have no values and no color.
 - Keep the code style of the surrounding code (nullable enabled, implicit usings, collection expressions).
 
 ## Git and PRs

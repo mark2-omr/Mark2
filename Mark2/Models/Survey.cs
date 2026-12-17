@@ -88,7 +88,7 @@ public class Survey
                     Question question = new()
                     {
                         Text = row[1].ToString(),
-                        Type = row[3].GetInt32()
+                        Type = (QuestionType)row[3].GetInt32()
                     };
 
                     for (int j = 1; j <= row.Count / 4; j++)
@@ -161,7 +161,7 @@ public class Survey
                 question = new()
                 {
                     Text = StringCellValue(GetCell(row, 1)),
-                    Type = NumericCellValue(GetCell(row, 3))
+                    Type = (QuestionType)NumericCellValue(GetCell(row, 3))
                 };
             }
             catch (Exception)
@@ -333,12 +333,15 @@ public class Survey
             }
 
             names.Add(result.File.Name);
-            foreach (var answer in result.Answers)
+            foreach (var (question, answer) in result.Page.Questions.Zip(result.Answers))
             {
                 var cell = GetCell(row, questionIndex);
                 if (answer.Count == 0)
                 {
-                    cell.Style.Fill.BackgroundColor = Gold;
+                    if (question.IsRecognized)
+                    {
+                        cell.Style.Fill.BackgroundColor = Gold;
+                    }
                 }
                 else if (answer.Count == 1)
                 {
