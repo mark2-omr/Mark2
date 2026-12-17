@@ -40,7 +40,7 @@
             @if (surveyId != null)
             {
                 <MudItem xs="12">
-                    <MudSelect Value="@repositoryPayloadName" ValueChanged="SelectRepositoryPayload" T="string" Disabled="@stopwatch.IsRunning"
+                    <MudSelect Value="@repositoryPayloadName" ValueChanged="SelectRepositoryPayload" T="string" Disabled="@IsBusy"
                         Variant="Variant.Outlined" AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft">
                         @foreach (var payload in survey.RepositoryPayloads)
                         {
@@ -53,7 +53,7 @@
             {
                 <MudItem xs="6" md="4">
                     <InputFile id="layoutFileInput" OnChange="LoadLayoutFile" hidden accept=".xlsx" />
-                    @if (stopwatch.IsRunning)
+                    @if (IsBusy)
                     {
                         <MudButton Variant="Variant.Filled" Size="Size.Large" Color="Color.Primary"
                             StartIcon="@Icons.Custom.FileFormats.FileExcel" FullWidth="true" Disabled=true>
@@ -75,7 +75,7 @@
             <MudItem xs="6" md="4">
                 <InputFile id="imageFilesInput" OnChange="LoadImageFiles" hidden multiple
                     accept=".png,.jpg,.jpeg,.bmp,.gif" />
-                @if (stopwatch.IsRunning)
+                @if (IsBusy)
                 {
                     <MudButton Variant="Variant.Filled" Size="Size.Large" Color="Color.Primary"
                         StartIcon="@Icons.Custom.FileFormats.FileImage" FullWidth="true" Disabled=true>
@@ -103,7 +103,7 @@
                             @Loc["ColorThreshold"]: @colorThreshold.ToString()
                         </MudSlider>
                         <MudSelect Value="parallelism" ValueChanged="SelectParallelism" T="int" Label="@Loc["Parallelism"]"
-                            Disabled="@stopwatch.IsRunning" Variant="Variant.Outlined"
+                            Disabled="@IsBusy" Variant="Variant.Outlined"
                             ToStringFunc="ParallelismText" AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft"
                             Style="margin-top: 1em;">
                             @for (int n = 1; n <= hardwareConcurrency; n++)
@@ -118,7 +118,7 @@
         </MudGrid>
     </MudCardContent>
     <MudCardActions Class="d-flex flex-column align-center justify-center" Style="padding-bottom: 1.5em;">
-        @if (@hasImages && @hasLayout && !stopwatch.IsRunning)
+        @if (@hasImages && @hasLayout && !IsBusy)
         {
             <MudFab HtmlTag="label" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayCircleFilled"
                 Label="@Loc["StartRecognition"]" OnClick=Start />
@@ -155,8 +155,13 @@
         <MudCardContent Style="padding-top: 2em;">
             <MudProgressLinear Color="Color.Primary" Min=0 Max=@imageFiles.Count Value="@processed"
                 Indeterminate="isWaitingForWorker" />
+            @if (isSavingLogImages)
+            {
+                <MudProgressLinear Color="Color.Secondary" Min=0 Max=@survey.Results.Length Value="@savedLogImages"
+                    Style="margin-top: 1em;" />
+            }
         </MudCardContent>
-        <MudCardActions Class="d-flex align-center justify-center" Style="padding-bottom: 1.5em;">
+        <MudCardActions Class="d-flex flex-wrap align-center justify-center" Style="padding-bottom: 1.5em; gap: 1em;">
             @if (stopwatch.IsRunning)
             {
                 <MudFab HtmlTag="label" Color="Color.Primary" Label="@progressMessage" Disabled=true />
@@ -165,6 +170,9 @@
             {
                 <MudFab HtmlTag="label" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Download"
                     Label="@Loc["Download"]" OnClick=DownloadFile />
+                <MudFab HtmlTag="label" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.FolderZip"
+                    Label="@(isSavingLogImages ? $"{savedLogImages} / {survey.Results.Length}" : Loc["DownloadLogImages"])"
+                    OnClick=DownloadLogImages Disabled="@isSavingLogImages" />
             }
         </MudCardActions>
     </MudCard>
@@ -200,6 +208,13 @@
     private bool isCompleted = false;
     private int processed = 0;
     private System.Diagnostics.Stopwatch stopwatch = new();
+
+    // Saving the log images of all the images as a ZIP file
+    private bool isSavingLogImages = false;
+    private int savedLogImages = 0;
+
+    // The files, the workers and the results are in use, so they must not be replaced
+    private bool IsBusy => stopwatch.IsRunning || isSavingLogImages;
 
     // Recognizes the images in parallel off the UI thread. Starting another .NET runtime in each worker
     // takes several seconds, so the workers start in the background when the page opens, while the
@@ -486,6 +501,44 @@
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         survey.ResultSpreadsheet()
         );
+    }
+
+    private async Task DownloadLogImages()
+    {
+        var dateTime = DateTime.Now;
+        string areaThreshold = ((int)Math.Round(survey.AreaThreshold * 100)).ToString("D3");
+        string colorThreshold = ((int)Math.Round(survey.ColorThreshold * 100)).ToString("D3");
+
+        savedLogImages = 0;
+        isSavingLogImages = true;
+        try
+        {
+            var pool = await GetWorkers();
+            using JsBlobWriterStream stream = new(JSRuntime);
+            var failed = await survey.SaveLogImages(stream, pool, () =>
+            {
+                savedLogImages++;
+                StateHasChanged();
+            });
+
+            if (failed < survey.Results.Length)
+            {
+                stream.Save($"Mark2-Logs-A{areaThreshold}-C{colorThreshold}-{dateTime.ToString("yyyyMMdd_HHmmss")}.zip", "application/zip");
+            }
+            if (failed > 0)
+            {
+                Snackbar.Add($"{failed} {Loc["LogImagesFailedSuffix"]}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            // The message of a JavaScript error is followed by its stack trace
+            Snackbar.Add(ex.Message.Split('\n')[0], Severity.Error);
+        }
+        finally
+        {
+            isSavingLogImages = false;
+        }
     }
 
     private async Task FileSaveAs(string filename, string contentType, string content)
