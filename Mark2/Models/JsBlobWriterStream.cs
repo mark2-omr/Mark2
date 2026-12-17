@@ -13,7 +13,8 @@ public sealed class JsBlobWriterStream : Stream
 
     private readonly IJSInProcessRuntime js;
     private readonly int id;
-    private readonly MemoryStream buffer = new();
+    private readonly byte[] buffer = new byte[ChunkSize];
+    private int buffered;
     private long length;
     private bool closed;
 
@@ -39,20 +40,27 @@ public sealed class JsBlobWriterStream : Stream
     public override void Write(ReadOnlySpan<byte> data)
     {
         ObjectDisposedException.ThrowIf(closed, this);
-        buffer.Write(data);
-        length += data.Length;
-        if (buffer.Length >= ChunkSize)
+        while (!data.IsEmpty)
         {
-            Flush();
+            var count = Math.Min(data.Length, buffer.Length - buffered);
+            data[..count].CopyTo(buffer.AsSpan(buffered));
+            data = data[count..];
+            buffered += count;
+            length += count;
+            if (buffered == buffer.Length)
+            {
+                Flush();
+            }
         }
     }
 
     public override void Flush()
     {
-        if (buffer.Length > 0)
+        if (buffered > 0)
         {
-            js.InvokeVoid("BlobWriterAppend", id, buffer.ToArray());
-            buffer.SetLength(0);
+            // JavaScript copies the bytes, so the buffer can be used again
+            js.InvokeVoid("BlobWriterAppend", id, buffered == buffer.Length ? buffer : buffer[..buffered]);
+            buffered = 0;
         }
     }
 
@@ -83,7 +91,6 @@ public sealed class JsBlobWriterStream : Stream
                 // Nothing more to do while disposing
             }
         }
-        buffer.Dispose();
         base.Dispose(disposing);
     }
 }
